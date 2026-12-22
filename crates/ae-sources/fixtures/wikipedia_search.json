@@ -1,0 +1,19 @@
+{
+  "batchcomplete": "",
+  "query": {
+    "search": [
+      {
+        "ns": 0,
+        "title": "Rust (programming language)",
+        "pageid": 29414838,
+        "snippet": "..."
+      },
+      {
+        "ns": 0,
+        "title": "Ferric oxide",
+        "pageid": 12345,
+        "snippet": "..."
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+---
+description: Rules for agent-core, agent-runtime and agents/*
+globs: ["crates/agent-*/**", "agents/**"]
+alwaysApply: false
+---
+- Read `docs/AGENT_LAYER.md`. Agents use the engine as a tool and must branch on `status`/`confidence`; `NOT_FOUND` is never hidden or invented around.
+- Tools declare capabilities; agents get the minimum set. No `exec` or `fs.write` without an ADR.
+- Final reports contain only cited facts or an explicit "unknown". No consequential action without user approval.
+- A new agent needs its own task suite in `eval/agents/<name>/` and must pass the gate before the next agent starts.

@@ -1,0 +1,15 @@
+[package]
+name = "ae-embed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Pure-Rust embedding reranker with reciprocal rank fusion"
+
+[lints]
+workspace = true
+
+[dependencies]
+ae-types = { workspace = true }
+ae-text = { workspace = true }
+async-trait = { workspace = true }

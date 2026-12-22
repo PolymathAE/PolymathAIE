@@ -1,0 +1,12 @@
+{
+  "total_count": 1,
+  "items": [
+    {
+      "html_url": "https://github.com/rust-lang/rust/issues/1",
+      "title": "Example issue",
+      "body": "This is an example body.",
+      "state": "open",
+      "score": 1.0
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+Apache Maven is a build automation tool used primarily for Java projects. Maven addresses two aspects of building software: how software is built, and its dependencies. An XML file named pom.xml describes the project, its dependencies on other external modules and components, the build order, directories, and required plug-ins.
+
+== Lifecycle ==
+The default Maven lifecycle consists of phases such as validate, compile, test, package, verify, install and deploy. Running mvn package executes every phase up to and including package, which produces a JAR file in the target directory.

@@ -1,0 +1,9 @@
+---
+description: Testing and evaluation rules
+globs: ["eval/**", "crates/ae-eval/**", "**/tests/**", "**/*_test.rs"]
+alwaysApply: false
+---
+- Adapters ship recorded fixtures under `eval/fixtures/` and wiremock-based tests; parsers get proptest/insta tests.
+- Offline eval is the CI gate; live eval is manual with `AE_USER_AGENT` and `EVAL_DELAY_MS`.
+- Never tune on the held-out split. Include unanswerable questions (>=15%) and prompt-injection fixtures in every benchmark change.
+- Report hit@1, hit@5, answer-match, not-found precision/recall, unsupported-claim rate and latency in PRs.

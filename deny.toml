@@ -1,0 +1,48 @@
+# cargo-deny configuration.
+# Pure-Rust policy: see docs/adr/0001-pure-rust.md and ARCHITECTURE-rust.md §7/§10.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+ignore = []
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "CC0-1.0",
+    "MPL-2.0",
+    "Unlicense",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+highlight = "all"
+deny = [
+    { crate = "openssl-sys", reason = "Banned: use rustls (pure-Rust TLS stack) per ADR 0001" },
+    { crate = "openssl", reason = "Banned: use rustls per ADR 0001" },
+    { crate = "native-tls", reason = "Banned: use rustls per ADR 0001" },
+    { crate = "ort", reason = "Banned: ONNX Runtime is a C++ runtime; use candle/tract per ADR 0001" },
+    { crate = "rusqlite", reason = "Banned: bundled C SQLite; use redb (pure Rust) per ARCHITECTURE" },
+    { crate = "llama-cpp-sys-2", reason = "Banned: llama.cpp C++ binding; use candle per ADR 0001" },
+    { crate = "llama-cpp-2", reason = "Banned: llama.cpp C++ binding; use candle per ADR 0001" },
+]
+# Note: transitive build-time C/asm in rustls/ring is accepted per ADR 0001.
+
+[sources]
+unknown-registry = "warn"
+unknown-git = "warn"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

@@ -1,0 +1,9 @@
+{
+  "documents": [
+    {
+      "title": "Array",
+      "mdn_url": "/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array",
+      "summary": "The Array object enables storing a collection of multiple items under a single variable name."
+    }
+  ]
+}

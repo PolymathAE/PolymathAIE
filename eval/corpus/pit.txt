@@ -1,0 +1,3 @@
+Mutation testing evaluates the quality of a test suite by making small changes, called mutants, to the source code and checking whether the tests fail. A mutant that no test detects is said to have survived. PIT, also called Pitest, is a mutation testing system for Java that runs from Maven or Gradle.
+
+The mutation score is the percentage of mutants killed by the tests. A high line coverage number does not guarantee a high mutation score, because tests can execute code without asserting on its behavior.
