@@ -1,0 +1,16 @@
+{
+  "query": {
+    "pages": {
+      "29414838": {
+        "pageid": 29414838,
+        "title": "Rust (programming language)",
+        "extract": "Rust is a general-purpose programming language emphasizing performance, type safety, and concurrency."
+      },
+      "12345": {
+        "pageid": 12345,
+        "title": "Ferric oxide",
+        "extract": "Iron(III) oxide or ferric oxide is the inorganic compound with the formula Fe2O3."
+      }
+    }
+  }
+}

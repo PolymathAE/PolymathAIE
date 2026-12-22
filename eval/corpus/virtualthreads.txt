@@ -1,0 +1,3 @@
+Virtual threads are lightweight threads introduced as a final feature in Java 21 through Project Loom. They are cheap to create, so an application can run millions of them, which suits blocking I/O workloads such as handling many simultaneous HTTP requests.
+
+Virtual threads are scheduled by the JVM onto a small pool of platform carrier threads. When a virtual thread blocks on I/O, it is unmounted from its carrier so the carrier can run another virtual thread.

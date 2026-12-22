@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "answer_id": 200,
+      "question_id": 100,
+      "is_accepted": true,
+      "score": 900,
+      "body": "<p>A <code>NullPointerException</code> means you dereferenced a null reference.</p><pre><code>String s = null;\ns.length(); // NPE</code></pre>"
+    },
+    {
+      "answer_id": 201,
+      "question_id": 100,
+      "is_accepted": false,
+      "score": 10,
+      "body": "<p>Check for null before use.</p>"
+    }
+  ],
+  "has_more": false
+}

@@ -1,0 +1,28 @@
+[package]
+name = "ae-sources"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Source adapters behind a common Fetcher trait"
+
+[lints]
+workspace = true
+
+[features]
+default = ["wikipedia", "local", "stackexchange", "wikidata", "github", "hackernews", "arxiv", "docs"]
+wikipedia = []
+local = []
+stackexchange = []
+wikidata = []
+github = []
+hackernews = []
+arxiv = []
+docs = []
+
+[dependencies]
+ae-types = { workspace = true }
+futures = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+url = "2"

@@ -1,0 +1,12 @@
+---
+description: Rust coding conventions for this workspace
+globs: ["**/*.rs", "**/Cargo.toml"]
+alwaysApply: false
+---
+- `cargo fmt` and `cargo clippy --all-targets --all-features -- -D warnings` must pass.
+- `#![forbid(unsafe_code)]` unless an ADR allows it.
+- Libraries: no `unwrap`/`expect`/`panic!` on external input; errors via `thiserror`. `anyhow` only in binaries.
+- Never block the async runtime; use `spawn_blocking` for CPU-heavy work (BM25 on large sets, embeddings, LLM).
+- Use `tracing`, not `println!`, in libraries. Document all public items.
+- Keep ranking constants in one tunable module with comments on provenance.
+- Dependency edges must follow the pipeline direction in `ARCHITECTURE.md` §4; no cycles, no upward edges.

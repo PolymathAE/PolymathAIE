@@ -1,0 +1,17 @@
+[package]
+name = "ae-llm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Optional local LlmBackend implementations"
+
+[lints]
+workspace = true
+
+[dependencies]
+ae-types = { workspace = true }
+async-trait = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }

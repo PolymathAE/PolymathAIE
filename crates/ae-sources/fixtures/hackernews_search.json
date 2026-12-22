@@ -1,0 +1,12 @@
+{
+  "hits": [
+    {
+      "objectID": "123",
+      "title": "Rust 1.0 released",
+      "url": "https://www.rust-lang.org/",
+      "story_text": "Rust is stable.",
+      "points": 1000,
+      "num_comments": 200
+    }
+  ]
+}

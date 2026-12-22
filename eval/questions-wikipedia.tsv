@@ -1,0 +1,11 @@
+# Live benchmark (needs network). Format: question<TAB>acceptable substrings separated by |
+What is the capital of Australia?	canberra
+Who wrote the novel Pride and Prejudice?	jane austen
+What is the speed of light in a vacuum?	299,792,458|299 792 458
+When did the Berlin Wall fall?	1989
+What is mutation testing?	mutants
+What is the tallest mountain in the world?	everest
+Who developed the Java programming language?	james gosling|sun microsystems
+What does JVM stand for?	java virtual machine
+Which planet is known as the Red Planet?	mars
+What is photosynthesis?	light energy|sunlight

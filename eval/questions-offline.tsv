@@ -1,0 +1,7 @@
+# question<TAB>acceptable answer substrings separated by |
+What file describes a Maven project and its dependencies?	pom.xml
+What is the mutation score in mutation testing?	percentage of mutants killed
+Which Java version made virtual threads final?	java 21
+What does Checkstyle check?	coding conventions
+How do I write a test in JUnit 5?	annotated with @test
+What is the successor of FindBugs?	successor of findbugs|spotbugs

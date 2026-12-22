@@ -1,0 +1,3 @@
+SpotBugs is a static analysis tool that finds bugs in Java programs by examining compiled bytecode. It is the successor of FindBugs. Typical findings include null pointer dereferences, resource leaks and incorrect equals implementations.
+
+PMD and Checkstyle are related static analysis tools. Checkstyle checks source code against coding conventions, while PMD looks for common programming flaws such as unused variables and empty catch blocks.
