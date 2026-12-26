@@ -39,17 +39,17 @@ See [validation results](VALIDATION.md) for the 2C accuracy gate. Its measured g
 | 3A | LlmBackend + candle GGUF + model manager | ae-llm | 2C | done | work/3a-gguf |
 | 3B | LlmReader + prompt contract + injection defense | ae-reader | 3A | done | work/3b-reader |
 | 3C | Verifier | ae-verify | 3B | done | work/3c-verify |
-| 3D | Model bake-off report | docs/ | 3B | todo | |
+| 3D | [Model bake-off report](MODELS.md) | docs/ | 3B | done | work/3d-report |
 
 ## Phase 4 — Agent layer and shipping
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |
 |---|---|---|---|---|---|
 | 4A | agent-core traits + loop | agent-core | 2E | done | work/4a-agent |
 | 4B | agent-runtime (shared cache, budgets, audit log) | agent-runtime | 1B | done | work/4b-runtime |
-| 4C | First agent: java-qa + task suite | agents/java-qa | 4A, 4B, 3C | done | work/4c-java |
+| 4C | [Java QA agent and task suite](../eval/agents/java-qa/README.md) | agents/java-qa | 4A, 4B, 3C | done | work/4c-java |
 | 4D | Packaging (cargo-dist, musl, installers) | root | 2D | done | work/4d-dist |
 | 4E | Local feedback store + source weights | ae-engine | 2A | done | work/4e-feedback |
 | 4F | Legal/ethics pass, `docs/SOURCES.md` | docs/ | 2B | done | work/4f-sources |
 
 ## Phase 5 — More agents (only after gates in `docs/AGENT_LAYER.md` §9)
-changelog-researcher · docs-checker · error-triager · …
+Awaiting maintainer evaluation of Java QA and shared host limits. The next agents in order are changelog-researcher, docs-checker and error-triager.

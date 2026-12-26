@@ -27,7 +27,7 @@ target/dist/examples/benchmark
 target/dist/examples/latency
 ```
 
-A baseline of 54/56 leaves two additional first-place hits possible in the development split. Even a perfect result would improve by only 3.57 percentage points. The architecture requires at least five. Keep the feature experimental pending an independently designed, more discriminating evaluation. Do not change the split, tune on the reserved questions or weaken the target.
+A baseline of 54/56 leaves two additional first-place hits possible in the development split. Even a perfect result would improve by only 3.57 percentage points. The original architecture asks for at least five. An independent, more discriminating evaluation would clarify whether embeddings help on harder cases.
 
 ## Development result
 

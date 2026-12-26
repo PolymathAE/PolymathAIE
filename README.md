@@ -2,7 +2,7 @@
 
 A Rust answer engine for small local text libraries and optional online sources. It ranks passages with BM25 and extracts text from the evidence. The default mode needs no model, API key, or frontend build.
 
-[Validation results and remaining tasks](docs/VALIDATION.md) · [Source policies](docs/SOURCES.md) · [Development benchmark](eval/v1/README.md)
+[Validation results](docs/VALIDATION.md) · [Source policies](docs/SOURCES.md) · [Development benchmark](eval/v1/README.md)
 
 ## Interface preview
 
@@ -50,6 +50,28 @@ EVAL_DELAY_MS=1500 cargo run --locked --bin ae -- eval --sources wikipedia
 
 Wikipedia mode sends search terms and article requests to the MediaWiki API. When `XDG_CACHE_HOME` is set, it caches fetched responses under `$XDG_CACHE_HOME/polymath`. The live evaluation exits unsuccessfully below 8/10 hit@1 or 10/10 hit@5. Live results depend on current articles and network availability.
 
+## Optional local models
+
+The [three-model comparison](docs/MODELS.md) found that the default reader scored highest on the public development set. TinyLlama was the smallest model tested. To use it, review its license and download the bundle once.
+
+```sh
+cargo build --profile dist --locked -p ae-cli --features llm
+target/dist/ae models list
+target/dist/ae models download tiny
+target/dist/ae models verify tiny
+target/dist/ae --model tiny serve
+```
+
+The model selects a passage or declines. The engine checks each quote before streaming it. You can also use `--model tiny ask "What is Maven?"`, set `AE_MODEL=tiny`, or pass `--no-llm` to force extraction. The separate free-text option is experimental and performed poorly in testing.
+
+## Java QA
+
+```sh
+cargo run --locked -p java-qa -- 'What can an OOME indicate?'
+```
+
+This agent expands Java abbreviations, checks requested identifiers and versions, and returns a citation or `NOT_FOUND`. It searches the included study notes by default. Use `--dir` for your own text files. Questions and tool results are written to a local audit log. See the [Java QA guide and benchmark](eval/agents/java-qa/README.md) for the log location, optional network access and evaluation rules.
+
 ## Local API
 
 ```sh
@@ -75,7 +97,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
 
-See the [architecture](ARCHITECTURE-rust.md), [task board](docs/TASKS.md), [agent roadmap](docs/AGENT_LAYER.md), and [.cursor rules](.cursor/rules/). The roadmap includes future work on model-backed readers and domain agents.
+See the [architecture](ARCHITECTURE-rust.md), [task board](docs/TASKS.md), [agent roadmap](docs/AGENT_LAYER.md), and [.cursor rules](.cursor/rules/). Additional agents require a maintainer evaluation of Java QA.
 
 ## Local preferences and storage
 
