@@ -19,6 +19,8 @@ pub mod priors {
     pub const ARTICLE_LEAD_BOOST: f32 = 2.0;
     /// An introduction to the named subject is stronger than a related article.
     pub const SUBJECT_LEAD_BOOST: f32 = 2.0;
+    /// For attribution questions, favor a passive construction naming the agent.
+    pub const ATTRIBUTION_BOOST: f32 = 8.0;
     /// Back matter contains keywords but rarely supports a direct answer.
     pub const BACK_MATTER_PENALTY: f32 = 0.1;
     /// Penalty for very short fragment passages.
@@ -142,6 +144,13 @@ pub fn apply_priors(mut scored: Vec<Scored>, q: &Query, k: usize) -> Vec<Scored>
     let q_tokens: HashSet<String> = query_tokens(q).into_iter().collect();
     let lead_matters = matches!(q.qtype, QuestionType::Definition | QuestionType::Fact);
 
+    let lower = q.raw.to_lowercase();
+    let attribution = lower
+        .strip_prefix("who ")
+        .and_then(|rest| rest.split_whitespace().next())
+        .filter(|verb| verb.ends_with("ed"))
+        .map(|verb| format!("{verb} by "));
+
     for s in &mut scored {
         let mut score = s.score;
         let p = &s.passage;
@@ -156,9 +165,21 @@ pub fn apply_priors(mut scored: Vec<Scored>, q: &Query, k: usize) -> Vec<Scored>
         }
 
         if p.source == "wikipedia" {
+            if let Some(phrase) = &attribution {
+                if p.text.to_lowercase().contains(phrase)
+                    && !title_toks.is_empty()
+                    && title_toks.iter().all(|t| q_tokens.contains(t))
+                {
+                    score *= priors::ATTRIBUTION_BOOST;
+                }
+            }
             if lead_matters && p.index == 0 {
                 score *= priors::ARTICLE_LEAD_BOOST;
-                if !title_toks.is_empty() && title_toks.iter().all(|t| q_tokens.contains(t)) {
+                // Exact words distinguish proper names that share the same stems.
+                let title_words = keywords(&p.doc_title);
+                if !title_words.is_empty()
+                    && title_words.iter().all(|word| q.keywords.contains(word))
+                {
                     score *= priors::SUBJECT_LEAD_BOOST;
                 }
             }
@@ -217,5 +238,55 @@ impl Ranker for HybridRanker {
     fn rank(&self, ps: &[Passage], q: &Query, k: usize) -> Vec<Scored> {
         let bm25 = rank_bm25(ps, q, usize::MAX);
         apply_priors(bm25, q, k)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn article(title: &str, text: &str, index: u32) -> Scored {
+        Scored {
+            score: 1.0,
+            passage: Passage {
+                id: format!("{title}-{index}"),
+                doc_title: title.into(),
+                url: String::new(),
+                text: text.into(),
+                source: "wikipedia".into(),
+                index,
+                kind: PassageKind::Prose,
+                heading: None,
+                prior: 1.0,
+            },
+        }
+    }
+
+    #[test]
+    fn prefers_named_subject_and_direct_attribution() {
+        let q = Query {
+            raw: "Who founded River Labs?".into(),
+            keywords: keywords("Who founded River Labs?"),
+            search_query: "founded river labs".into(),
+            qtype: QuestionType::Fact,
+            entities: vec![],
+            rewrites: vec![],
+        };
+        let lead = "Research organization with laboratories and offices throughout the country.";
+        let scored = apply_priors(
+            vec![
+                article("Rivers Lab", lead, 0),
+                article("River Labs", lead, 0),
+                article(
+                    "River Labs",
+                    "The institute was founded by an international group of local researchers.",
+                    1,
+                ),
+            ],
+            &q,
+            3,
+        );
+        assert_eq!(scored[0].passage.index, 1);
+        assert_eq!(scored[1].passage.doc_title, "River Labs");
     }
 }

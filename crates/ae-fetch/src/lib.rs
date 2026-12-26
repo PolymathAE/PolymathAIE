@@ -204,7 +204,7 @@ pub struct FetchClient {
     config: FetchConfig,
     http: reqwest::Client,
     budget_used: AtomicUsize,
-    host_limiters: Mutex<HashMap<String, Arc<HostLimiter>>>,
+    host_limiters: Arc<Mutex<HashMap<String, Arc<HostLimiter>>>>,
     cache_db: Option<Arc<Database>>,
 }
 
@@ -246,8 +246,20 @@ impl FetchClient {
             config,
             http,
             budget_used: AtomicUsize::new(0),
-            host_limiters: Mutex::new(HashMap::new()),
+            host_limiters: Arc::default(),
             cache_db,
+        }
+    }
+
+    /// Start a question with a fresh request budget. Keep the connection pool,
+    /// cache and host limits shared across concurrent questions.
+    pub fn for_question(&self) -> Self {
+        Self {
+            config: self.config.clone(),
+            http: self.http.clone(),
+            budget_used: AtomicUsize::new(0),
+            host_limiters: self.host_limiters.clone(),
+            cache_db: self.cache_db.clone(),
         }
     }
 
@@ -1126,6 +1138,13 @@ mod tests {
             .get(FetchRequest::new(format!("{}/b?2", server.uri())))
             .await
             .unwrap_err();
+        let next = client.for_question();
+        assert!(Arc::ptr_eq(
+            &next.host_limiter("test"),
+            &client.host_limiter("test")
+        ));
+        next.ensure_budget().unwrap();
+        assert!(client.ensure_budget().is_err());
         match err {
             FetchError::BudgetExhausted => {}
             other => panic!("expected BudgetExhausted, got {other:?}"),
