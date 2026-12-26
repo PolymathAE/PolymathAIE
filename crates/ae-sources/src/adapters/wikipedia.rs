@@ -137,21 +137,61 @@ impl WikipediaAdapter {
         let Some((resolved_title, text)) = Self::parse_extract(&resp.body)? else {
             return Ok(None);
         };
+        Self::document(resolved_title, text).map(Some)
+    }
+
+    fn document(resolved_title: String, text: String) -> Result<Document, SourceError> {
         let page_url = Self::page_url(&resolved_title)?;
-        Ok(Some(Document {
+        Ok(Document {
             title: resolved_title,
             url: page_url.into(),
             text,
-            source: self.id(),
+            source: "wikipedia".into(),
             fetched_at: SystemTime::now(),
             meta: DocMeta {
-                votes: None,
-                accepted: false,
-                license: Some("CC BY-SA 4.0".to_string()),
-                lang: Some("en".to_string()),
+                license: Some("CC BY-SA 4.0".into()),
+                lang: Some("en".into()),
                 ..Default::default()
             },
-        }))
+        })
+    }
+
+    async fn leads(&self, q: &Query, fx: &dyn Fetcher) -> Result<Vec<Document>, SourceError> {
+        let mut url = Url::parse(API).map_err(|e| url_error("generator url", e))?;
+        let count = self.hits.min(3).to_string();
+        url.query_pairs_mut().extend_pairs([
+            ("action", "query"),
+            ("generator", "search"),
+            ("format", "json"),
+            ("gsrlimit", count.as_str()),
+            ("gsrsearch", &q.search_query),
+            ("prop", "extracts"),
+            ("explaintext", "1"),
+            ("exintro", "1"),
+            ("exlimit", count.as_str()),
+        ]);
+        let r = fx
+            .get(FetchRequest {
+                url: url.into(),
+                accept: None,
+            })
+            .await?;
+        let v: Value =
+            serde_json::from_slice(&r.body).map_err(|e| parse_error("wikipedia leads", e))?;
+        let Some(pages) = v["query"]["pages"].as_object() else {
+            return Ok(vec![]);
+        };
+        let mut ordered = pages.values().collect::<Vec<_>>();
+        ordered.sort_by_key(|p| p["index"].as_u64().unwrap_or(u64::MAX));
+        let mut out = Vec::new();
+        for p in ordered {
+            if let (Some(title), Some(text)) = (p["title"].as_str(), p["extract"].as_str()) {
+                if !text.trim().is_empty() {
+                    out.push(Self::document(title.into(), text.into())?);
+                }
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -178,6 +218,33 @@ impl SourceAdapter for WikipediaAdapter {
 
     async fn fetch(&self, q: &Query, fx: &dyn Fetcher) -> Result<Vec<Document>, SourceError> {
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2900);
+        // One round trip for the first three leads. The original full-article
+        // route remains available for weak leads or missing generator support.
+        let mut leads = self.leads(q, fx).await.unwrap_or_default();
+        if !leads.is_empty() {
+            let terms = q
+                .search_query
+                .split_whitespace()
+                .map(str::to_lowercase)
+                .collect::<Vec<_>>();
+            let useful = leads.iter().any(|d| {
+                let lead = format!("{} {}", d.title, d.text).to_lowercase();
+                terms.iter().filter(|w| lead.contains(w.as_str())).count() * 2 >= terms.len()
+            });
+            if useful {
+                if q.raw.to_lowercase().starts_with("who ") || leads[0].text.chars().count() < 350 {
+                    if let Ok(Ok(Some(full))) = tokio::time::timeout_at(
+                        deadline,
+                        self.fetch_one(leads[0].title.clone(), fx),
+                    )
+                    .await
+                    {
+                        leads[0] = full;
+                    }
+                }
+                return Ok(leads);
+            }
+        }
         let search_url = self.search_url(q)?;
         let resp = fx
             .get(FetchRequest {
@@ -236,7 +303,7 @@ impl SourceAdapter for WikipediaAdapter {
                 break;
             }
         }
-        Ok(docs)
+        Ok(if docs.is_empty() { leads } else { docs })
     }
 }
 
@@ -308,8 +375,9 @@ mod tests {
     }
     #[tokio::test]
     async fn loads_tail_only_on_weak_matches() {
-        for (question, calls) in [("oxide", 4), ("unrelated", 5)] {
+        for (question, calls) in [("oxide", 5), ("unrelated", 6)] {
             let fx = FakeFetcher::from_pairs([
+                ("generator=search", "{}"),
                 (
                     "list=search",
                     r#"{"query":{"search":[{"title":"One"},{"title":"Two"},{"title":"Three"},{"title":"Four"}]}}"#,
@@ -325,5 +393,16 @@ mod tests {
                 .unwrap();
             assert_eq!(fx.calls().len(), calls);
         }
+    }
+    #[tokio::test]
+    async fn batches_and_preserves_search_order() {
+        let body=serde_json::json!({"query":{"pages":{"11":{"index":2,"title":"Second","extract":"Other article"},"21":{"index":1,"title":"First","extract":"Rust is a language. ".repeat(24)}}}}).to_string();
+        let fx = FakeFetcher::from_pairs([("generator=search", body.as_str())]);
+        let docs = WikipediaAdapter::default()
+            .fetch(&query("rust"), &fx)
+            .await
+            .unwrap();
+        assert_eq!(docs[0].title, "First");
+        assert_eq!(fx.calls().len(), 1);
     }
 }
