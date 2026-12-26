@@ -54,6 +54,7 @@ pub struct ResultSet {
 #[derive(Clone)]
 pub struct Engine {
     reader: Arc<dyn Reader>,
+    generated: bool,
     weights: std::collections::BTreeMap<String, f32>,
     #[cfg(feature = "embed")]
     semantic: Option<ae_embed::MiniLm>,
@@ -87,6 +88,7 @@ impl Engine {
                 #[cfg(feature = "embed")]
                 semantic: None,
                 reader: Arc::new(ExtractiveReader),
+                generated: false,
                 weights: Default::default(),
                 mode: "local",
                 local: Some(Arc::new(passages)),
@@ -104,6 +106,7 @@ impl Engine {
             #[cfg(feature = "embed")]
             semantic: None,
             reader: Arc::new(ExtractiveReader),
+            generated: false,
             weights: Default::default(),
             mode: "wikipedia",
             local: None,
@@ -117,6 +120,18 @@ impl Engine {
     #[cfg(feature = "llm")]
     pub async fn with_model(mut self, id: &str) -> Result<Self, ae_types::LlmError> {
         let model = ae_llm::CpuModel::load(id).await?;
+        self.generated = true;
+        self.reader = Arc::new(ae_reader::LlmReader::selector(Arc::new(
+            model.citation_mode(),
+        )));
+        Ok(self)
+    }
+
+    /// Run the full quotation prompt. Only verified sentences can leave the engine.
+    #[cfg(feature = "llm")]
+    pub async fn with_generation(mut self, id: &str) -> Result<Self, ae_types::LlmError> {
+        let model = ae_llm::CpuModel::load(id).await?;
+        self.generated = true;
         self.reader = Arc::new(ae_reader::LlmReader::new(Arc::new(model)));
         Ok(self)
     }
@@ -284,6 +299,25 @@ impl Engine {
         timings
             .stages_ms
             .insert("read".into(), duration_ms(read.elapsed()));
+        if self.generated && !answer.citations.is_empty() {
+            let begin = Instant::now();
+            let passages = evidence.clone();
+            #[cfg(feature = "embed")]
+            let semantic = self.semantic.clone();
+            answer = tokio::task::spawn_blocking(move || {
+                #[cfg(feature = "embed")]
+                if let Some(model) = semantic {
+                    return ae_verify::Grounded.verify_with(answer, &passages, |claim, p| {
+                        Some(model.similarity(claim, p).unwrap_or(0.))
+                    });
+                }
+                ae_types::Verifier::verify(&ae_verify::Grounded, answer, &passages)
+            })
+            .await?;
+            timings
+                .stages_ms
+                .insert("verify".into(), duration_ms(begin.elapsed()));
+        }
         timings.stages_ms.append(&mut answer.timings.stages_ms);
         timings.total_ms = duration_ms(start.elapsed());
         answer.timings = timings;

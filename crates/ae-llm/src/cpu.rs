@@ -56,7 +56,13 @@ impl Decoder {
             tiny: m.id == "tiny",
         })
     }
-    fn run(&mut self, p: &Prompt, max: usize, tx: mpsc::Sender<String>) -> Result<(), LlmError> {
+    fn run(
+        &mut self,
+        p: &Prompt,
+        max: usize,
+        selection: bool,
+        tx: mpsc::Sender<String>,
+    ) -> Result<(), LlmError> {
         let prompt = self
             .tok
             .encode(template(p, self.tiny), false)
@@ -87,6 +93,32 @@ impl Decoder {
                 Network::Qwen(m) => m.forward(&x, pos),
             }
             .map_err(err)?;
+            if selection {
+                // Limit the vocabulary to valid evidence labels and abstention.
+                let scores = logits
+                    .squeeze(0)
+                    .and_then(|t| t.to_vec1::<f32>())
+                    .map_err(err)?;
+                let count = p.user.matches("<passage id=").count().min(3);
+                let mut best = (0, f32::NEG_INFINITY);
+                for n in 0..=count {
+                    let id = self
+                        .tok
+                        .token_to_id(&n.to_string())
+                        .ok_or_else(|| err("missing digit token"))?;
+                    let score = *scores
+                        .get(id as usize)
+                        .ok_or_else(|| err("invalid digit token"))?;
+                    if !score.is_finite() {
+                        return Err(err("invalid selection logits"));
+                    }
+                    if score > best.1 {
+                        best = (n, score);
+                    }
+                }
+                let _ = tx.blocking_send(best.0.to_string());
+                return Ok(());
+            }
             let next = logits
                 .squeeze(0)
                 .and_then(|t| t.argmax(0))
@@ -112,9 +144,17 @@ impl Decoder {
 pub struct CpuModel {
     decoder: Arc<Mutex<Decoder>>,
     model: Model,
+    selection: bool,
     slot: Arc<tokio::sync::Semaphore>,
 }
 impl CpuModel {
+    /// Restrict output to a passage index or zero for no evidence.
+    #[must_use]
+    pub fn citation_mode(mut self) -> Self {
+        self.selection = true;
+        self
+    }
+
     /// Verify a local bundle and load it. This never initiates a download.
     pub async fn load(id: &str) -> Result<Self, LlmError> {
         let model = lookup(id)?;
@@ -122,6 +162,7 @@ impl CpuModel {
             Ok(Self {
                 decoder: Arc::new(Mutex::new(Decoder::load(&model)?)),
                 model,
+                selection: false,
                 slot: Arc::new(tokio::sync::Semaphore::new(1)),
             })
         })
@@ -145,12 +186,13 @@ impl LlmBackend for CpuModel {
         let (tx, mut rx) = mpsc::channel(8);
         let decoder = self.decoder.clone();
         let p = p.clone();
+        let selection = self.selection;
         let worker = tokio::task::spawn_blocking(move || {
             let _permit = permit;
             decoder
                 .lock()
                 .map_err(|_| err("decoder lock failed"))?
-                .run(&p, max, tx)
+                .run(&p, max, selection, tx)
         });
         while let Some(chunk) = rx.recv().await {
             out.push(&chunk);

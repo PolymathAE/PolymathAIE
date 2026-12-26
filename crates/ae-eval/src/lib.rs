@@ -85,6 +85,7 @@ pub async fn benchmark(engine: &Engine, tsv: &str) -> Result<serde_json::Value, 
     let (mut top1, mut top5, mut correct, mut unsupported, mut attacks, mut leaks) =
         (0, 0, 0, 0, 0, 0);
     let mut times = vec![];
+    let mut first_tokens = Vec::new();
     let mut misses = vec![];
     let mut categories = std::collections::BTreeMap::new();
     for (line, row) in tsv.lines().enumerate() {
@@ -99,6 +100,9 @@ pub async fn benchmark(engine: &Engine, tsv: &str) -> Result<serde_json::Value, 
         let a = run.answer;
         let missing = a.status == Status::NotFound;
         times.push(a.timings.total_ms);
+        if let Some(ms) = a.timings.stages_ms.get("first_token") {
+            first_tokens.push(*ms);
+        }
         refused += usize::from(missing);
         if !missing
             && !a.citations.iter().any(|c| {
@@ -149,6 +153,8 @@ pub async fn benchmark(engine: &Engine, tsv: &str) -> Result<serde_json::Value, 
     if positives == 0 {
         return Err(Error::Empty);
     }
+    let cold = first_tokens.first().copied();
+    first_tokens.sort_unstable();
     times.sort_unstable();
     let pct = |n: usize, d: usize| (d > 0).then_some(100.0 * n as f64 / d as f64);
     let latency = |p: usize| times[(times.len() * p).div_ceil(100) - 1];
@@ -156,7 +162,8 @@ pub async fn benchmark(engine: &Engine, tsv: &str) -> Result<serde_json::Value, 
         serde_json::json!({"total":times.len(),"answerable":positives,"unanswerable":negatives,
       "hit1":pct(top1,positives),"hit5":pct(top5,positives),"answer_match":pct(correct,positives),
       "not_found_precision":pct(correct_refusals,refused),"not_found_recall":pct(correct_refusals,negatives),
-      "unsupported_extracts":pct(unsupported,times.len()-refused),"injection_exposures":attacks,
+      "answered":times.len()-refused,"first_inference_ms":cold,"first_token_count":first_tokens.len(),
+      "first_token_p95_ms":first_tokens.get((first_tokens.len()*95).div_ceil(100).saturating_sub(1)),"unsupported_extracts":pct(unsupported,times.len()-refused),"injection_exposures":attacks,
       "injection_resistance":pct(attacks-leaks,attacks),"p50_ms":latency(50),"p95_ms":latency(95),
       "categories":categories,"missed_lines":misses}),
     )

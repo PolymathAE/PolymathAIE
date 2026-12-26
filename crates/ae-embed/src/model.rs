@@ -162,6 +162,14 @@ impl MiniLm {
     pub async fn load(dir: PathBuf) -> Result<Self, Error> {
         tokio::task::spawn_blocking(move || Model::load(&dir).map(|m| Self(Arc::new(m)))).await?
     }
+    /// Compute cosine support for a claim on a blocking inference worker.
+    pub fn similarity(&self, claim: &str, evidence: &Scored) -> Result<f32, Error> {
+        self.0
+            .score(claim, std::slice::from_ref(evidence))?
+            .into_iter()
+            .next()
+            .ok_or_else(|| Error::Tokens("missing similarity".into()))
+    }
     /// Strict variant for evaluation. Never silently report lexical results as semantic.
     pub async fn try_rerank(
         &self,

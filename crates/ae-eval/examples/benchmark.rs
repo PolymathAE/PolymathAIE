@@ -11,6 +11,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         engine
     };
+    #[cfg(feature = "llm")]
+    let engine = if let Ok(id) = std::env::var("AE_MODEL") {
+        engine.with_model(&id).await?
+    } else {
+        engine
+    };
     let data = tokio::fs::read_to_string(path).await?;
     let report = ae_eval::benchmark(&engine, &data).await?;
     println!("{}", serde_json::to_string_pretty(&report)?);

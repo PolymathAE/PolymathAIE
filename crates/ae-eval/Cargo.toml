@@ -20,3 +20,4 @@ tracing = { workspace = true }
 
 [features]
 embed = ["ae-engine/embed"]
+llm = ["ae-engine/llm"]

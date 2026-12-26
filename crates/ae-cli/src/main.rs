@@ -24,6 +24,10 @@ struct Args {
     #[cfg(feature = "llm")]
     #[arg(long, global = true)]
     model: Option<String>,
+    /// Try free-text generation instead of constrained source selection.
+    #[cfg(feature = "llm")]
+    #[arg(long, global = true, requires = "model", conflicts_with = "no_llm")]
+    generate: bool,
     /// Apply local preferences when ranking results.
     #[arg(long, global = true)]
     use_feedback: bool,
@@ -172,7 +176,11 @@ async fn main() -> Result<()> {
         .or_else(|| std::env::var("AE_MODEL").ok())
         .filter(|_| !args.no_llm)
     {
-        engine.with_model(&id).await?
+        if args.generate {
+            engine.with_generation(&id).await?
+        } else {
+            engine.with_model(&id).await?
+        }
     } else {
         engine
     };
