@@ -13,7 +13,7 @@ pub use ae_types::{Query, QuestionType, Router, SourceId};
 static IN_YEAR_RE: Lazy<Option<Regex>> =
     Lazy::new(|| Regex::new(r"(?i)\bin\s+(?:19|20)\d{2}\b").ok());
 static ERROR_RE: Lazy<Option<Regex>> = Lazy::new(|| {
-    Regex::new(r"(?i)(?:\bstack\s*trace\b|\bexception\b|\berrors?\b|\bfail(?:s|ed|ing)?\b|\bcannot\b|\bcan't\b|\bunable\s+to\b|\bthrow(?:s|n)?\b|\bcrash(?:es|ed|ing)?\b)").ok()
+    Regex::new(r"(?i)(?:\bstack\s*trace\b|\b\w*exception\b|\bfix\b|\berrors?\b|\bfail(?:s|ed|ing)?\b|\bcannot\b|\bcan't\b|\bunable\s+to\b|\bthrow(?:s|n)?\b|\bcrash(?:es|ed|ing)?\b)").ok()
 });
 static STRONG_RECENT_RE: Lazy<Option<Regex>> =
     Lazy::new(|| Regex::new(r"(?i)\b(?:latest|recent|newest|now|today)\b").ok());
@@ -114,7 +114,7 @@ fn classify(question: &str) -> QuestionType {
     if is_definition && !is_strong_recent(&q) {
         return QuestionType::Definition;
     }
-    if is_strong_recent(&q) || (is_recent(&q) && !is_definition) {
+    if is_strong_recent(&q) {
         return QuestionType::Recent;
     }
     if is_definition {
@@ -159,7 +159,7 @@ pub fn rewrites(q: &Query) -> Vec<String> {
         .as_ref()
         .map(|r| r.replace(q.raw.trim(), ""))
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| q.raw.trim().to_owned());
+        .unwrap_or_else(|| q.raw.trim().into());
     let kw = ae_text::keywords(&stripped)
         .into_iter()
         .filter(|w| !QUESTION_WORDS.contains(&w.as_str()))
@@ -174,7 +174,7 @@ pub fn rewrites(q: &Query) -> Vec<String> {
         .as_ref()
         .map(|r| r.replace(q.raw.trim(), ""))
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| q.raw.trim().to_owned())
+        .unwrap_or_else(|| q.raw.trim().into())
         .trim_end_matches(['?', '.', '!'])
         .trim()
         .to_lowercase();
@@ -209,7 +209,7 @@ fn is_capitalized(word: &str) -> bool {
     if rest.is_empty() {
         return false;
     }
-    rest.iter().any(char::is_lowercase)
+    rest.iter().any(|c| c.is_lowercase())
         || (word.len() >= 2 && rest.iter().all(|c| c.is_ascii_uppercase()))
 }
 
@@ -234,7 +234,10 @@ fn capitalized_spans(raw: &str) -> Vec<String> {
         while span.last().is_some_and(|w| is_connector(w)) {
             span.pop();
         }
-        while span.first().is_some_and(|w| is_connector(w)) {
+        while span
+            .first()
+            .is_some_and(|w| is_connector(w) || is_question_start(w))
+        {
             span.remove(0);
         }
         if !span.is_empty() && !is_question_start(&span[0]) {
@@ -258,9 +261,7 @@ fn capitalized_spans(raw: &str) -> Vec<String> {
             flush(&mut span, &mut out);
         }
         prev_end = Some(m.end());
-        if is_capitalized(word) {
-            span.push(word.to_owned());
-        } else if is_connector(word) && !span.is_empty() {
+        if is_capitalized(word) || (is_connector(word) && !span.is_empty()) {
             span.push(word.to_owned());
         } else {
             flush(&mut span, &mut out);

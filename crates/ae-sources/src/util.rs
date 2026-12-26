@@ -160,8 +160,3 @@ pub fn html_to_text(html: &str) -> String {
     }
     cleaned.trim().to_string()
 }
-
-/// Minimal percent-encoding for URL path segments (spaces handled by caller when needed).
-pub fn encode_component(s: &str) -> String {
-    url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
-}

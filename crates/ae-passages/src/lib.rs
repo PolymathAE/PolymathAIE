@@ -350,7 +350,7 @@ fn has_ignored_ancestor(el: &scraper::ElementRef<'_>, _remove_sel: Option<&Selec
 }
 
 fn has_ancestor_named(el: &scraper::ElementRef<'_>, name: &str) -> bool {
-    el.ancestors().skip(1).any(|n| {
+    el.ancestors().any(|n| {
         scraper::ElementRef::wrap(n)
             .map(|a| a.value().name() == name)
             .unwrap_or(false)
