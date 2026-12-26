@@ -1,9 +1,62 @@
-# Answer Engine (working name)
+# Polymath
 
-Local-first, pure-Rust engine that answers questions directly from live sources, with citations. Optional small local LLM as reader only. Agents are built on top of it later.
+A Rust answer engine for small local text libraries and optional Wikipedia searches. It ranks passages with BM25 and extracts text from the evidence. No model, API key, or frontend build is required.
 
-- Start here: `ARCHITECTURE.md`
-- Agent rules (opencode, Cursor, others): `AGENTS.md` and `.cursor/rules/`
-- Work items: `docs/TASKS.md`
-- Agent layer: `docs/AGENT_LAYER.md`
-- First step: task **0A** (workspace scaffold + CI), then 0B–0E (parity with the Java prototype in `legacy/`).
+## Start the interface
+
+Install [stable Rust](https://rustup.rs/) and run this command from the repository root.
+
+```sh
+cargo run --locked --bin ae -- serve
+```
+
+Open **http://127.0.0.1:8787/**. Select one of the suggested questions, then expand the source below the answer to check the passage. Use **Library** to limit retrieval to one document. **History** keeps up to 30 questions in this tab and clears on reload. Use Enter to submit and Shift+Enter for a new line.
+
+The first build downloads Rust dependencies. After that, the default mode works offline. The executable embeds the browser assets and reads five sample files from `eval/corpus`. To use a different directory or port, run the following command.
+
+```sh
+cargo run --locked --bin ae -- serve --dir ./my-notes --port 8788
+```
+
+The engine reads regular UTF-8 `.txt` files directly inside the directory at startup. It skips subdirectories and symbolic links. Restart to include edits. Keep the collection small enough to fit in memory. The listener is restricted to IPv4 loopback. Other local processes can query it, so choose a directory you are comfortable making available locally.
+
+## Command line
+
+```sh
+cargo run --locked --bin ae -- ask "What does Checkstyle check?" --show-passages
+cargo run --locked --bin ae -- ask "What is mutation testing?" --json
+cargo run --locked --bin ae -- eval
+```
+
+The offline regression test checks the six questions in [the sample benchmark](eval/questions-offline.tsv). A custom TSV can be passed with `eval --file path.tsv`. Use a tab between each question and its acceptable answer substrings, with alternatives separated by `|`.
+
+For Wikipedia, select the remote source explicitly. Supply your own identifying user agent with real contact information, especially for live evaluation.
+
+```sh
+export AE_USER_AGENT='MyApp/1.0 (contact URL or email)'
+cargo run --locked --bin ae -- serve --sources wikipedia
+EVAL_DELAY_MS=1500 cargo run --locked --bin ae -- eval --sources wikipedia
+```
+
+Wikipedia mode sends search terms and article requests to the MediaWiki API. When `XDG_CACHE_HOME` is set, it caches fetched responses under `$XDG_CACHE_HOME/polymath`. The live evaluation exits unsuccessfully below 8/10 hit@1 or 10/10 hit@5. Live results depend on current articles and network availability.
+
+## Local API
+
+```sh
+curl http://127.0.0.1:8787/healthz
+curl http://127.0.0.1:8787/v1/library
+curl -H 'Content-Type: application/json' -d '{"question":"What is Maven?"}' http://127.0.0.1:8787/v1/ask
+curl -N -G --data-urlencode 'question=What is Maven?' http://127.0.0.1:8787/v1/ask/stream
+```
+
+Both question routes accept an optional zero-based `document` index into the local library's `titles`. The server returns HTTP 400 for empty or oversized questions and unknown document IDs. Local citations include the title and passage while omitting absolute file paths. The event stream sends JSON-encoded `token` chunks after extracting the span and a `final` event containing the answer and citations. No matching passages yields `not_found`. A keyword match can still be irrelevant. Check the source before relying on an answer.
+
+## Development
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+```
+
+See the [architecture](ARCHITECTURE-rust.md), [task board](docs/TASKS.md), [agent roadmap](docs/AGENT_LAYER.md), and [.cursor rules](.cursor/rules/). The roadmap includes future work on larger evaluation sets, model-backed readers, MCP tools, and agents.

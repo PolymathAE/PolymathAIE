@@ -25,6 +25,11 @@ enum Source {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Serve the embedded browser interface on loopback.
+    Serve {
+        #[arg(long, default_value_t = 8787)]
+        port: u16,
+    },
     /// Answer one question with evidence.
     Ask {
         question: String,
@@ -46,6 +51,12 @@ async fn main() -> Result<()> {
         Source::Wikipedia => Engine::wikipedia(),
     };
     match args.command {
+        Command::Serve { port } => {
+            let listener =
+                tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+            eprintln!("Polymath is listening on http://{}", listener.local_addr()?);
+            ae_server::serve(listener, engine).await?;
+        }
         Command::Ask {
             question,
             show_passages,

@@ -9,9 +9,9 @@ Statuses: `todo` · `in-progress` · `review` · `done` · `blocked`
 |---|---|---|---|---|---|
 | 0A | Workspace scaffold, toolchain, lints, deny.toml, CI | root, ae-types | — | review | work/0a-workspace-scaffold |
 | 0B | Full `ae-types` contracts (ARCHITECTURE §5) | ae-types | 0A | todo | |
-| 0C | Port tokenizer/stemmer/QueryAnalyzer/Splitter/BM25/priors from `legacy/java-prototype` | ae-query, ae-passages, ae-retrieve | 0B | in-progress | work/0c-pipeline (contract repair) |
-| 0D | Minimal Fetcher + Wikipedia + local-dir adapters | ae-fetch, ae-sources | 0B | in-progress | work/0d-sources (contract repair) |
-| 0E | Eval crate + CLI `ask`/`eval` — **parity gate** | ae-eval, ae-cli, ae-engine | 0C, 0D | in-progress | work/0e-engine-cli |
+| 0C | Port tokenizer/stemmer/QueryAnalyzer/Splitter/BM25/priors from `legacy/java-prototype` | ae-query, ae-passages, ae-retrieve | 0B | in-progress | work/2d-answer-ui (contract repair) |
+| 0D | Minimal Fetcher + Wikipedia + local-dir adapters | ae-fetch, ae-sources | 0B | in-progress | work/2d-answer-ui (contract repair) |
+| 0E | Eval crate + CLI `ask`/`eval` — **parity gate** | ae-eval, ae-cli, ae-engine | 0C, 0D | in-progress | work/2d-answer-ui |
 
 ## Phase 1 — Trustworthy retrieval
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |
@@ -25,10 +25,10 @@ Statuses: `todo` · `in-progress` · `review` · `done` · `blocked`
 ## Phase 2 — No-LLM answers, tool exposure
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |
 |---|---|---|---|---|---|
-| 2A | ExtractiveReader | ae-reader | 1A | in-progress | work/2a-extraction (selection repair) |
+| 2A | ExtractiveReader | ae-reader | 1A | in-progress | work/2d-answer-ui (selection repair) |
 | 2B | Adapters: wikidata, github, hackernews, arxiv, docs | ae-sources | 1B | todo | |
 | 2C | Embedding reranker (candle) | ae-embed | 1A | todo | |
-| 2D | HTTP/SSE server + embedded web UI | ae-server | 2A | todo | |
+| 2D | HTTP/SSE server + embedded web UI | ae-server | 2A | in-progress | work/2d-answer-ui |
 | 2E | MCP server (structured output) | ae-mcp | 2A | todo | |
 
 ## Phase 3 — Embedded LLM reader
