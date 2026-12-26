@@ -243,3 +243,22 @@ impl Engine {
         Ok(ResultSet { answer, evidence })
     }
 }
+
+impl Engine {
+    /// Read a public URL through the same bounded client. Local engines deny requests.
+    pub async fn fetch_url(&self, url: &str) -> Result<ae_types::FetchResponse, Error> {
+        if self.local.is_some() {
+            return Err(
+                std::io::Error::new(std::io::ErrorKind::PermissionDenied, "local mode").into(),
+            );
+        }
+        let client = self.question_client().await?;
+        let r = client.get(ae_fetch::FetchRequest::new(url)).await?;
+        Ok(ae_types::FetchResponse {
+            url: r.url,
+            status: r.status,
+            content_type: r.content_type,
+            body: r.body,
+        })
+    }
+}

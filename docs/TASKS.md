@@ -29,7 +29,7 @@ Statuses: `todo` · `in-progress` · `review` · `done` · `blocked`
 | 2B | Adapters: wikidata, github, hackernews, arxiv, docs | ae-sources | 1B | done | work/2b-adapters |
 | 2C | Embedding reranker (candle) | ae-embed | 1A | todo | |
 | 2D | HTTP/SSE server + embedded web UI | ae-server | 2A | done | work/2d-sse |
-| 2E | MCP server (structured output) | ae-mcp | 2A | todo | |
+| 2E | MCP server (structured output) | ae-mcp | 2A | done | work/2e-mcp |
 
 ## Phase 3 — Embedded LLM reader
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |

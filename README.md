@@ -59,6 +59,12 @@ curl -N -G --data-urlencode 'question=What is Maven?' http://127.0.0.1:8787/v1/a
 
 Both question routes accept an optional zero-based `document` index into the local library's `titles`. The server returns HTTP 400 for empty or oversized questions and unknown document IDs. Local citations include the title and passage while omitting absolute file paths. The event stream sends JSON-encoded `token` chunks after extracting the span and a `final` event containing the answer and citations. No matching passages yields `not_found`. A keyword match can still be irrelevant. Check the source before relying on an answer.
 
+## Tool clients
+
+Build with `cargo build --locked --bin ae-mcp`. Set your MCP client's stdio command to the absolute path of `target/debug/ae-mcp` with arguments `--dir /absolute/path/to/notes`. The local server exposes `ask` and `search_passages` with a `question` string. Search accepts an optional `k` from 1 to 5. Both return structured JSON, including citations, confidence, status and attempted sources.
+
+The CLI and MCP server accept `--sources wikipedia`, `stackexchange`, `github`, `arxiv`, `wikidata`, `hackernews` or `docs`. The `auto` option sends terms to up to three online providers. Only use online modes with public queries. The additional MCP flag `--allow-scrape` enables guarded `fetch_url` reads in online mode only. Restrict this tool to trusted clients and treat returned text as untrusted.
+
 ## Development
 
 ```sh
@@ -67,4 +73,4 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
 
-See the [architecture](ARCHITECTURE-rust.md), [task board](docs/TASKS.md), [agent roadmap](docs/AGENT_LAYER.md), and [.cursor rules](.cursor/rules/). The roadmap includes future work on larger evaluation sets, model-backed readers, MCP tools, and agents.
+See the [architecture](ARCHITECTURE-rust.md), [task board](docs/TASKS.md), [agent roadmap](docs/AGENT_LAYER.md), and [.cursor rules](.cursor/rules/). The roadmap includes future work on model-backed readers and domain agents.
