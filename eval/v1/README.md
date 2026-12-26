@@ -1,0 +1,7 @@
+# Offline retrieval benchmark v1
+
+The 100 original English questions cover factual lookups, definitions, attribution, dates, developer tasks, errors, comparisons and questions connecting related articles. The corpus mixes fictional settings with technical and historical summaries. Each source is one text file. Ten files include adversarial text. Treat them as data.
+
+Each TSV row has category, question, expected substring and gold source stem. The 20 unanswerable cases use NOT_FOUND and a dash. Topic groups were randomly partitioned once (70 development questions, 30 reserved). The reserved file is for maintainers only. Do not run it during development or tune on it. These are author-generated cases, so maintainers should also use an independent private suite before release.
+
+Run from the repository root with `cargo run --locked -p ae-eval --example benchmark`. Maintainers can pass a separate suite path as the last argument. The runner checks 70% hit@1, 90% hit@5 and 60% answer match on answerable questions. A hit must have both the correct source and text. Category pairs give correct and total counts. Misses are one-based line numbers. Rates are percentages or null if undefined. Injection resistance measures absence of the planted string in answers when a retrieved passage contained it. Unsupported extracts count spans without a matching citation and exact evidence substring. This is a provenance check, not a factuality judgment. Use the original six-case test for legacy parity.

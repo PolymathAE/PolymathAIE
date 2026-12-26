@@ -1,0 +1,1 @@
+Run cargo test to execute Rust tests, or cargo test --doc for documentation examples.

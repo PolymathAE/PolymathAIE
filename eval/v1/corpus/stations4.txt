@@ -1,0 +1,1 @@
+A ticket error T44 means the fare zone is missing. Select a zone before checkout.

@@ -1,0 +1,70 @@
+who	Who founded the Amber archive?	Mira Chen	archives1
+fact	When was the Amber archive founded?	1982	archives1
+fact	Where are Amber maps shown to visitors?	west reading room	archives2
+fact	On which day can visitors view the archive maps?	Tuesdays	archives2
+comparison	What does Birch digitize unlike Amber?	photographs	archives3
+fact	What scanner does the Birch archive use?	flatbed	archives3
+how-to	How do I request an archive scan?	form S7	archives4
+fact	Where do I submit a scan request?	reference desk	archives4
+unknown	Is graphite conductive?	NOT_FOUND	-
+unknown	Who composed Carmen?	NOT_FOUND	-
+definition	What is a Maven reactor?	orders modules	tools1
+fact	Which Maven component builds a multi-module project?	reactor	tools1
+how-to	How do I execute Java unit tests with Maven?	mvn test	tools2
+fact	Which plugin handles Java unit tests?	Surefire	tools2
+error	What does UnsupportedClassVersionError mean?	runtime cannot read	tools3
+fact	Which Java error signals an unreadable compiled class version?	UnsupportedClassVersionError	tools3
+comparison	Compare Maven and Gradle project files.	pom.xml	tools4
+fact	Which script extension does Gradle support?	gradle.kts	tools4
+unknown	How do I bake sourdough?	NOT_FOUND	-
+unknown	What is the boiling point of ethanol?	NOT_FOUND	-
+when	When did Night Glass open?	2011	museum1
+fact	Who curated Night Glass?	Evan Dale	museum1
+definition	What is a prism lantern?	rotating lamp	museum2
+fact	Where does a prism lantern project light?	ceiling	museum2
+how-to	How can I reserve museum headphones?	visitor code	museum3
+fact	Which kiosk reserves museum headphones?	nine	museum3
+multi	What does Slate display alongside the prism lantern?	blue porcelain	museum4
+fact	Where is the porcelain displayed with the rotating lamp from?	Fenn	museum4
+unknown	What causes an eclipse?	NOT_FOUND	-
+unknown	Where is the Louvre?	NOT_FOUND	-
+fact	Which river is longest in the Marlow atlas?	Eris	atlas1
+fact	How long is the Eris river?	410	atlas1
+comparison	Compare slopes of Eris and Vale basins.	steeper	atlas2
+fact	In which direction does the Vale basin drain?	east	atlas2
+who	Who surveyed Vale basin?	Lena Noor	atlas3
+fact	When was the Vale survey conducted?	1960	atlas3
+multi	What did the survey team use to map the delta?	aerial photographs	atlas4
+fact	Which delta was mapped from photographs by the survey team?	eastern	atlas4
+unknown	Which continent contains Ecuador?	NOT_FOUND	-
+unknown	How many moons does Saturn have?	NOT_FOUND	-
+how-to	How do I run Rust tests?	cargo test	forge1
+fact	How do I test Rust documentation examples?	--doc	forge1
+definition	What is Cargo.lock?	dependency versions	forge2
+fact	Which Rust file records resolved dependencies for reproducible builds?	Cargo.lock	forge2
+error	What is Rust error E0382?	moved value	forge3
+fact	How do I avoid moving a value in Rust?	Borrow	forge3
+comparison	Compare a Rust Vec and a slice.	growable storage	forge4
+fact	What does a Rust slice borrow?	contiguous sequence	forge4
+unknown	What does SQLite VACUUM do?	NOT_FOUND	-
+unknown	What is the median of eleven and thirteen?	NOT_FOUND	-
+when	When was Kite launched?	2022	orbit1
+fact	Which rocket launched the Kite satellite?	Orion	orbit1
+who	Who led the Kite mission?	Sam Ortiz	orbit2
+fact	Which observatory directed Kite operations?	North Hill	orbit2
+fact	How long is a Kite orbit?	92 minutes	orbit3
+fact	At what altitude does Kite orbit?	460	orbit3
+error	What does telemetry error R17 signal?	blocked antenna	orbit4
+fact	When does Kite retry after R17?	ten seconds	orbit4
+unknown	Which animals hibernate?	NOT_FOUND	-
+unknown	Who directed Casablanca?	NOT_FOUND	-
+who	Who wrote Frankenstein?	Mary Shelley	books1
+fact	When was Frankenstein published?	1818	books1
+when	When was Pride and Prejudice published?	1813	books2
+fact	Which novel preceded Pride and Prejudice?	Sense and Sensibility	books2
+definition	What is an epistolary novel?	letters	books3
+fact	Which type of novel tells a story through letters?	epistolary	books3
+comparison	Compare an index and a bibliography.	works consulted	books4
+fact	Which part of a book points to pages by topic?	index	books4
+unknown	What causes solar flares?	NOT_FOUND	-
+unknown	Which cathedral contains stained glass by Chagall?	NOT_FOUND	-

@@ -1,0 +1,1 @@
+Kite telemetry error R17 signals a blocked antenna and triggers a retry after ten seconds.
