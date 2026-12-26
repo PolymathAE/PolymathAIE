@@ -13,6 +13,10 @@ struct Args {
     sources: Source,
     #[arg(long, global = true)]
     json: bool,
+    /// Directory of SHA-256 pinned all-MiniLM-L6-v2 files.
+    #[cfg(feature = "embed")]
+    #[arg(long, global = true)]
+    embeddings: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -56,6 +60,12 @@ async fn main() -> Result<()> {
     let engine = match args.sources {
         Source::Local => Engine::local(args.dir).await?,
         s => Engine::remote(s.to_possible_value().unwrap().get_name()).expect("source"),
+    };
+    #[cfg(feature = "embed")]
+    let engine = if let Some(dir) = args.embeddings {
+        engine.with_embeddings(dir).await?
+    } else {
+        engine
     };
     match args.command {
         Command::Serve { port } => {

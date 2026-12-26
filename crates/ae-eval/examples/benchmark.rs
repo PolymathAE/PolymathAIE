@@ -5,6 +5,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nth(1)
         .unwrap_or_else(|| "eval/v1/development.tsv".into());
     let engine = ae_engine::Engine::local("eval/v1/corpus".into()).await?;
+    #[cfg(feature = "embed")]
+    let engine = if let Some(dir) = std::env::var_os("AE_EMBED_DIR") {
+        engine.with_embeddings(dir.into()).await?
+    } else {
+        engine
+    };
     let data = tokio::fs::read_to_string(path).await?;
     let report = ae_eval::benchmark(&engine, &data).await?;
     println!("{}", serde_json::to_string_pretty(&report)?);

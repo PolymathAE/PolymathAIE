@@ -14,6 +14,10 @@ use std::{path::PathBuf, sync::Arc, time::Instant};
 /// Failure to load evidence or run a pipeline stage.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Optional embedding model failed validation or inference.
+    #[cfg(feature = "embed")]
+    #[error(transparent)]
+    Embed(#[from] ae_embed::Error),
     /// Requested document was not part of the local snapshot.
     #[error("unknown document")]
     UnknownDocument,
@@ -45,6 +49,8 @@ pub struct ResultSet {
 /// Reusable answer engine. Local mode never constructs an HTTP client.
 #[derive(Clone)]
 pub struct Engine {
+    #[cfg(feature = "embed")]
+    semantic: Option<ae_embed::MiniLm>,
     mode: &'static str,
     local: Option<Arc<Vec<Passage>>>,
     client: Arc<tokio::sync::OnceCell<FetchClient>>,
@@ -72,6 +78,8 @@ impl Engine {
                 ranges.push(start..passages.len());
             }
             Ok(Self {
+                #[cfg(feature = "embed")]
+                semantic: None,
                 mode: "local",
                 local: Some(Arc::new(passages)),
                 client: Arc::default(),
@@ -85,12 +93,21 @@ impl Engine {
     /// Search Wikipedia using the guarded HTTP fetcher.
     pub fn wikipedia() -> Self {
         Self {
+            #[cfg(feature = "embed")]
+            semantic: None,
             mode: "wikipedia",
             local: None,
             client: Arc::default(),
             titles: vec![],
             ranges: vec![],
         }
+    }
+
+    /// Load the pinned MiniLM bundle before serving queries.
+    #[cfg(feature = "embed")]
+    pub async fn with_embeddings(mut self, dir: PathBuf) -> Result<Self, Error> {
+        self.semantic = Some(ae_embed::MiniLm::load(dir).await?);
+        Ok(self)
     }
 
     /// Loaded document titles, empty in remote mode.
@@ -220,14 +237,29 @@ impl Engine {
             .stages_ms
             .insert("prepare".into(), duration_ms(start.elapsed()));
         let rank = Instant::now();
+        let limit = 5;
+        #[cfg(feature = "embed")]
+        let limit = if self.semantic.is_some() { 50 } else { limit };
         let (q, evidence) = tokio::task::spawn_blocking(move || {
-            let ranked = HybridRanker.rank(&passages[range.unwrap_or(0..passages.len())], &q, 5);
+            let ranked =
+                HybridRanker.rank(&passages[range.unwrap_or(0..passages.len())], &q, limit);
             (q, ranked)
         })
         .await?;
         timings
             .stages_ms
             .insert("rank".into(), duration_ms(rank.elapsed()));
+        #[cfg(feature = "embed")]
+        let evidence = if let Some(model) = &self.semantic {
+            let begin = Instant::now();
+            let ranked = model.try_rerank(evidence, &q, 5).await?;
+            timings
+                .stages_ms
+                .insert("embed".into(), duration_ms(begin.elapsed()));
+            ranked
+        } else {
+            evidence
+        };
         let read = Instant::now();
         let mut answer = if evidence.is_empty() {
             not_found_answer(vec![], Timings::default())
