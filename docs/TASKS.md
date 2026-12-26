@@ -42,7 +42,7 @@ Statuses: `todo` · `in-progress` · `review` · `done` · `blocked`
 ## Phase 4 — Agent layer and shipping
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |
 |---|---|---|---|---|---|
-| 4A | agent-core traits + loop | agent-core | 2E | todo | |
+| 4A | agent-core traits + loop | agent-core | 2E | done | work/4a-agent |
 | 4B | agent-runtime (shared cache, budgets, audit log) | agent-runtime | 1B | todo | |
 | 4C | First agent: java-qa + task suite | agents/java-qa | 4A, 4B, 3C | todo | |
 | 4D | Packaging (cargo-dist, musl, installers) | root | 2D | todo | |
