@@ -8,129 +8,7 @@ use regex::Regex;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-/// Opaque identifier for a source adapter.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SourceId(pub String);
-
-impl SourceId {
-    /// Creates a new source identifier.
-    pub fn new(id: impl Into<String>) -> Self {
-        Self(id.into())
-    }
-}
-
-/// The kind of content a passage contains.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PassageKind {
-    /// Normal prose text.
-    Prose,
-    /// Source code or preformatted block.
-    Code,
-    /// Table content.
-    Table,
-    /// List content.
-    List,
-}
-
-/// A passage to rank.
-#[derive(Debug, Clone)]
-pub struct Passage {
-    /// Stable passage identifier.
-    pub id: String,
-    /// Title of the source document.
-    pub doc_title: String,
-    /// URL of the source document.
-    pub url: String,
-    /// Passage text.
-    pub text: String,
-    /// Source that produced the passage.
-    pub source: SourceId,
-    /// Zero-based index within the document.
-    pub index: u32,
-    /// Kind of passage.
-    pub kind: PassageKind,
-    /// Nearest section heading, if any.
-    pub heading: Option<String>,
-    /// Multiplicative prior.
-    pub prior: f32,
-}
-
-impl Passage {
-    /// Text used for scoring: title included.
-    pub fn scoring_text(&self) -> String {
-        let mut out = String::with_capacity(self.doc_title.len() + 1 + self.text.len());
-        out.push_str(&self.doc_title);
-        out.push(' ');
-        out.push_str(&self.text);
-        out
-    }
-}
-
-/// Question type used by priors/routing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QuestionType {
-    /// Definition question.
-    Definition,
-    /// How-to question.
-    HowTo,
-    /// Comparison question.
-    Comparison,
-    /// Why question.
-    Why,
-    /// Fact question.
-    Fact,
-    /// Error/debug question.
-    Error,
-    /// Recency-sensitive question.
-    Recent,
-}
-
-/// Query model used by ranking.
-#[derive(Debug, Clone)]
-pub struct Query {
-    /// Original question.
-    pub raw: String,
-    /// Keyword tokens.
-    pub keywords: Vec<String>,
-    /// Search query string.
-    pub search_query: String,
-    /// Detected question type.
-    pub qtype: QuestionType,
-}
-
-impl Query {
-    /// Builds a minimal query from raw text using local tokenization.
-    pub fn from_raw(raw: impl Into<String>) -> Self {
-        let raw = raw.into();
-        let keywords = keywords(&raw);
-        let search_query = if keywords.is_empty() {
-            raw.clone()
-        } else {
-            keywords.join(" ")
-        };
-        Self {
-            raw,
-            keywords,
-            search_query,
-            qtype: QuestionType::Fact,
-        }
-    }
-}
-
-/// A scored passage.
-#[derive(Debug, Clone)]
-pub struct Scored {
-    /// The passage.
-    pub passage: Passage,
-    /// Score.
-    pub score: f32,
-}
-
-/// Trait for ranking passages.
-pub trait Ranker: Send + Sync {
-    /// Ranks passages for a query, returning top-k.
-    fn rank(&self, ps: &[Passage], q: &Query, k: usize) -> Vec<Scored>;
-}
+pub use ae_types::{Passage, PassageKind, Query, QuestionType, Ranker, Scored, SourceId};
 
 /// Ranking constants used by priors.
 pub mod priors {
@@ -210,7 +88,7 @@ fn query_tokens(q: &Query) -> Vec<String> {
 /// BM25 ranker with Java-prototype parity.
 ///
 /// - k1 = 1.5, b = 0.75
-/// - tokens from `tokens` over `passage.scoring_text()` and query search text
+/// - tokens from `tokens` over `the title and passage text` and query search text
 /// - IDF = ln(1 + (n - d + 0.5)/(d + 0.5))
 /// - keeps positive scores sorted descending and truncates to k
 #[derive(Debug, Default, Clone, Copy)]
@@ -246,7 +124,7 @@ fn rank_bm25(passages: &[Passage], q: &Query, k: usize) -> Vec<Scored> {
     let mut total_len: usize = 0;
 
     for p in passages {
-        let toks = tokens(&p.scoring_text());
+        let toks = tokens(&format!("{} {}", p.doc_title, p.text));
         let mut tf: HashMap<String, usize> = HashMap::new();
         for t in &toks {
             *tf.entry(t.clone()).or_insert(0) += 1;

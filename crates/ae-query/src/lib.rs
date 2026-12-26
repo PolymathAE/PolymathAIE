@@ -639,7 +639,7 @@ mod tests {
             .any(|s| s.as_str() == "arxiv"));
 
         assert_eq!(select_sources(&err, &[]), Vec::<SourceId>::new());
-        let limited = [SourceId::new("local")];
+        let limited = [SourceId::from("local")];
         assert_eq!(select_sources(&err, &limited), limited);
     }
 }

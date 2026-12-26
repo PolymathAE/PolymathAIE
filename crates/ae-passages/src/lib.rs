@@ -7,109 +7,7 @@
 use once_cell::sync::Lazy;
 use regex::Regex;
 use scraper::{Html, Selector};
-use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-/// Opaque identifier for a source adapter.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SourceId(pub String);
-
-impl SourceId {
-    /// Creates a new source identifier.
-    pub fn new(id: impl Into<String>) -> Self {
-        Self(id.into())
-    }
-}
-
-impl fmt::Display for SourceId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-/// Opaque identifier for a passage.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct PassageId(pub String);
-
-impl PassageId {
-    /// Creates a new passage identifier.
-    pub fn new(id: impl Into<String>) -> Self {
-        Self(id.into())
-    }
-}
-
-/// The kind of content a passage contains.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PassageKind {
-    /// Normal prose text.
-    Prose,
-    /// Source code or preformatted block.
-    Code,
-    /// Tabular content.
-    Table,
-    /// List content.
-    List,
-}
-
-/// A document to be split into passages.
-#[derive(Debug, Clone)]
-pub struct Document {
-    /// Document title.
-    pub title: String,
-    /// Canonical URL.
-    pub url: url::Url,
-    /// Raw or cleaned text content.
-    pub text: String,
-    /// Source that produced the document.
-    pub source: SourceId,
-}
-
-/// A ranked/splittable passage unit.
-#[derive(Debug, Clone)]
-pub struct Passage {
-    /// Stable passage identifier.
-    pub id: PassageId,
-    /// Title of the source document.
-    pub doc_title: String,
-    /// URL of the source document.
-    pub url: url::Url,
-    /// Passage text.
-    pub text: String,
-    /// Source that produced the passage.
-    pub source: SourceId,
-    /// Zero-based index within the document.
-    pub index: u32,
-    /// Kind of passage.
-    pub kind: PassageKind,
-    /// Nearest section heading, if any.
-    pub heading: Option<String>,
-    /// Multiplicative prior used by ranking.
-    pub prior: f32,
-}
-
-impl Passage {
-    /// Text used for scoring: title is included so title terms boost passages.
-    pub fn scoring_text(&self) -> String {
-        let mut out = String::with_capacity(self.doc_title.len() + 1 + self.text.len());
-        out.push_str(&self.doc_title);
-        out.push(' ');
-        out.push_str(&self.text);
-        out
-    }
-}
-
-/// Trait for splitting documents into passages.
-pub trait Splitter: Send + Sync {
-    /// Splits a document into passages.
-    fn split(&self, d: &Document) -> Vec<Passage>;
-}
-
-static NEXT_PASSAGE_ID: AtomicU64 = AtomicU64::new(1);
-
-fn next_passage_id() -> PassageId {
-    let n = NEXT_PASSAGE_ID.fetch_add(1, Ordering::Relaxed);
-    PassageId(format!("p{n}"))
-}
+pub use ae_types::{Document, Passage, PassageId, PassageKind, SourceId, Splitter};
 
 static WHITESPACE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+").expect("valid regex"));
 static SENTENCE_SPLIT_RE: Lazy<Regex> =
@@ -226,7 +124,7 @@ fn flush(
     if char_len >= min_len && !text.is_empty() {
         let index = out.len() as u32;
         out.push(Passage {
-            id: next_passage_id(),
+            id: format!("{}#{}", d.url, out.len()),
             doc_title: d.title.clone(),
             url: d.url.clone(),
             text,
@@ -510,7 +408,9 @@ fn extract_table_rows(table: &scraper::ElementRef<'_>) -> Vec<Vec<String>> {
 pub fn html_document(title: &str, url: url::Url, source: SourceId, html: &str) -> Document {
     Document {
         title: title.to_string(),
-        url,
+        url: url.into(),
+        fetched_at: std::time::SystemTime::now(),
+        meta: Default::default(),
         text: html_to_text(html),
         source,
     }
@@ -539,9 +439,11 @@ mod tests {
     fn doc_from_fixture(name: &str, title: &str) -> Document {
         Document {
             title: title.to_string(),
-            url: url::Url::parse("https://example.com/test").expect("url"),
+            url: url::Url::parse("https://example.com/test").expect("url").into(),
+            fetched_at: std::time::SystemTime::now(),
+            meta: Default::default(),
             text: fixture(name),
-            source: SourceId::new("test"),
+            source: SourceId::from("test"),
         }
     }
 
@@ -595,9 +497,11 @@ mod tests {
     fn heading_sets_boundary_and_metadata() {
         let doc = Document {
             title: "Doc".to_string(),
-            url: url::Url::parse("https://example.com").expect("url"),
+            url: url::Url::parse("https://example.com").expect("url").into(),
+            fetched_at: std::time::SystemTime::now(),
+            meta: Default::default(),
             text: "Intro text that is long enough to be its own passage when flushed by a heading boundary. It keeps going a bit.\n== Section ==\nThis is section body text that should be long enough to form a passage on its own for the test.".to_string(),
-            source: SourceId::new("test"),
+            source: SourceId::from("test"),
         };
         let passages = TextSplitter::new().split(&doc);
         assert!(passages.len() >= 2);
@@ -633,8 +537,10 @@ mod tests {
         let html = "<html><body><h1>JUnit</h1><p>JUnit is a unit testing framework for the Java programming language. Tests are methods annotated with @Test.</p></body></html>";
         let passages = split_html(
             "JUnit",
-            url::Url::parse("https://example.com/junit").expect("url"),
-            SourceId::new("wiki"),
+            url::Url::parse("https://example.com/junit").expect("url").into(),
+            fetched_at: std::time::SystemTime::now(),
+            meta: Default::default(),
+            SourceId::from("wiki"),
             html,
         );
         assert!(!passages.is_empty());
