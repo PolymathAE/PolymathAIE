@@ -16,6 +16,8 @@ pub struct Report {
     pub matched: usize,
     /// Total processing time, excluding delays.
     pub elapsed_ms: u64,
+    /// Median time preparing evidence, including network and splitting.
+    pub prepare_p50_ms: u64,
 }
 
 /// Dataset or execution failure.
@@ -35,6 +37,7 @@ pub enum Error {
 /// Score answerable questions against case-insensitive, pipe-delimited alternatives.
 pub async fn evaluate(engine: &Engine, tsv: &str, delay: Duration) -> Result<Report, Error> {
     let mut report = Report::default();
+    let mut samples = Vec::new();
     for (i, line) in tsv.lines().enumerate() {
         if line.trim().is_empty() || line.starts_with('#') {
             continue;
@@ -64,37 +67,15 @@ pub async fn evaluate(engine: &Engine, tsv: &str, delay: Duration) -> Result<Rep
         report.hit5 += usize::from(rank.is_some());
         report.matched +=
             usize::from(!result.answer.citations.is_empty() && matches(&result.answer.text));
+        samples.push(result.answer.timings.stages_ms["prepare"]);
         report.elapsed_ms += result.answer.timings.total_ms;
     }
     if report.total == 0 {
         return Err(Error::Empty);
     }
+    samples.sort_unstable();
+    report.prepare_p50_ms = samples[(samples.len() - 1) / 2];
     Ok(report)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn offline_parity() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../eval/corpus");
-        let engine = Engine::local(dir).await.unwrap();
-        let report = evaluate(
-            &engine,
-            include_str!("../../../eval/questions-offline.tsv"),
-            Duration::ZERO,
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            (report.total, report.hit1, report.hit5, report.matched),
-            (6, 6, 6, 6)
-        );
-        let missing = engine.ask("What is photosynthesis?").await.unwrap().answer;
-        assert_eq!(missing.status, ae_types::Status::NotFound);
-        assert!(missing.citations.is_empty());
-    }
 }
 
 /// Score versioned four-column fixtures against both text and source identity.
@@ -169,7 +150,7 @@ pub async fn benchmark(engine: &Engine, tsv: &str) -> Result<serde_json::Value, 
         return Err(Error::Empty);
     }
     times.sort_unstable();
-    let pct = |n: usize, d: usize| (d > 0).then(|| 100.0 * n as f64 / d as f64);
+    let pct = |n: usize, d: usize| (d > 0).then_some(100.0 * n as f64 / d as f64);
     let latency = |p: usize| times[(times.len() * p).div_ceil(100) - 1];
     Ok(
         serde_json::json!({"total":times.len(),"answerable":positives,"unanswerable":negatives,
@@ -179,4 +160,28 @@ pub async fn benchmark(engine: &Engine, tsv: &str) -> Result<serde_json::Value, 
       "injection_resistance":pct(attacks-leaks,attacks),"p50_ms":latency(50),"p95_ms":latency(95),
       "categories":categories,"missed_lines":misses}),
     )
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn offline_parity() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../eval/corpus");
+        let engine = Engine::local(dir).await.unwrap();
+        let report = evaluate(
+            &engine,
+            include_str!("../../../eval/questions-offline.tsv"),
+            Duration::ZERO,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            (report.total, report.hit1, report.hit5, report.matched),
+            (6, 6, 6, 6)
+        );
+        let missing = engine.ask("What is photosynthesis?").await.unwrap().answer;
+        assert_eq!(missing.status, ae_types::Status::NotFound);
+        assert!(missing.citations.is_empty());
+    }
 }

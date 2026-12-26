@@ -21,6 +21,13 @@ struct Args {
 enum Source {
     Local,
     Wikipedia,
+    Auto,
+    Github,
+    Docs,
+    Arxiv,
+    Stackexchange,
+    Wikidata,
+    Hackernews,
 }
 
 #[derive(Subcommand)]
@@ -48,7 +55,7 @@ async fn main() -> Result<()> {
     let args = Args::parse();
     let engine = match args.sources {
         Source::Local => Engine::local(args.dir).await?,
-        Source::Wikipedia => Engine::wikipedia(),
+        s => Engine::remote(s.to_possible_value().unwrap().get_name()).expect("source"),
     };
     match args.command {
         Command::Serve { port } => {
@@ -81,7 +88,11 @@ async fn main() -> Result<()> {
             }
         }
         Command::Eval { file } => {
-            let live = matches!(args.sources, Source::Wikipedia);
+            let live = !matches!(args.sources, Source::Local);
+            ensure!(
+                !live || matches!(args.sources, Source::Wikipedia) || file.is_some(),
+                "provide --file for this source"
+            );
             let default = file.is_none();
             let path = file.unwrap_or_else(|| {
                 if live {

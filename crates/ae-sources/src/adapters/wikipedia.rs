@@ -177,6 +177,7 @@ impl SourceAdapter for WikipediaAdapter {
     }
 
     async fn fetch(&self, q: &Query, fx: &dyn Fetcher) -> Result<Vec<Document>, SourceError> {
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2900);
         let search_url = self.search_url(q)?;
         let resp = fx
             .get(FetchRequest {
@@ -188,22 +189,51 @@ impl SourceAdapter for WikipediaAdapter {
         let titles = Self::parse_search_titles(&resp.body)?;
 
         let mut docs = Vec::new();
-        let mut stream = stream::iter(titles.into_iter().map(|title| {
-            async move {
-                match self.fetch_one(title.clone(), fx).await {
-                    Ok(doc) => doc,
-                    Err(e) => {
-                        tracing::warn!(source = "wikipedia", title = %title, error = %e, "skipping wikipedia page");
-                        None
+        // Do not schedule the tail until the first three responses have arrived.
+        for batch in titles.chunks(3) {
+            let mut stream = stream::iter(batch.iter().cloned().enumerate().map(
+                |(idx, title)| async move {
+                    let res = self.fetch_one(title, fx).await;
+                    if let Err(ref e) = res {
+                        tracing::warn!(source="wikipedia",error=%e,"skipping wikipedia page");
                     }
+                    (idx, res.ok().flatten())
+                },
+            ))
+            .buffer_unordered(3);
+            // Preserve search order and retain completed articles at the deadline.
+            let mut ready = std::collections::BTreeMap::new();
+            while let Ok(Some((i, article))) =
+                tokio::time::timeout_at(deadline, stream.next()).await
+            {
+                if let Some(doc) = article {
+                    ready.insert(i, doc);
                 }
             }
-        }))
-        .buffered(3);
-
-        while let Some(item) = stream.next().await {
-            if let Some(doc) = item {
-                docs.push(doc);
+            docs.extend(ready.into_values());
+            if tokio::time::Instant::now() >= deadline {
+                break;
+            }
+            let terms = q
+                .search_query
+                .split_whitespace()
+                .map(str::to_lowercase)
+                .collect::<Vec<_>>();
+            if docs.iter().any(|doc| {
+                let lead = format!(
+                    "{} {}",
+                    doc.title,
+                    doc.text.chars().take(900).collect::<String>()
+                )
+                .to_lowercase();
+                terms
+                    .iter()
+                    .filter(|word| lead.contains(word.as_str()))
+                    .count()
+                    * 3
+                    >= terms.len() * 2
+            }) {
+                break;
             }
         }
         Ok(docs)
@@ -275,5 +305,25 @@ mod tests {
         assert!(d.url.as_str().starts_with("https://en.wikipedia.org/wiki/"));
         assert_eq!(d.meta.license.as_deref(), Some("CC BY-SA 4.0"));
         assert!(!d.text.is_empty());
+    }
+    #[tokio::test]
+    async fn loads_tail_only_on_weak_matches() {
+        for (question, calls) in [("oxide", 4), ("unrelated", 5)] {
+            let fx = FakeFetcher::from_pairs([
+                (
+                    "list=search",
+                    r#"{"query":{"search":[{"title":"One"},{"title":"Two"},{"title":"Three"},{"title":"Four"}]}}"#,
+                ),
+                (
+                    "prop=extracts",
+                    r#"{"query":{"pages":{"1":{"title":"oxide","extract":"iron oxide"}}}}"#,
+                ),
+            ]);
+            WikipediaAdapter::default()
+                .fetch(&query(question), &fx)
+                .await
+                .unwrap();
+            assert_eq!(fx.calls().len(), calls);
+        }
     }
 }

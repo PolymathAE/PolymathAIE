@@ -223,12 +223,19 @@ impl std::fmt::Debug for FetchClient {
     }
 }
 // Resolve again at connect time to prevent a DNS change bypassing preflight.
-struct PublicDns;
+struct PublicDns {
+    proxies: Vec<String>,
+}
 impl reqwest::dns::Resolve for PublicDns {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        // The transport proxy is configured by the operator. Target hosts
+        // (including redirects) must still pass independent public-IP checks.
+        let proxy = self.proxies.iter().any(|h| h == name.as_str());
         Box::pin(async move {
             let addresses: Vec<_> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
-            if addresses.is_empty() || addresses.iter().any(|a| is_disallowed_ip(a.ip())) {
+            if addresses.is_empty()
+                || (!proxy && addresses.iter().any(|a| is_disallowed_ip(a.ip())))
+            {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::PermissionDenied,
                     "non-public destination",
@@ -245,7 +252,21 @@ impl FetchClient {
     pub fn new(config: FetchConfig) -> Result<Self, FetchError> {
         let mut builder = reqwest::Client::builder();
         if !config.allow_private_hosts {
-            builder = builder.dns_resolver(Arc::new(PublicDns));
+            let proxies = [
+                "HTTP_PROXY",
+                "HTTPS_PROXY",
+                "ALL_PROXY",
+                "http_proxy",
+                "https_proxy",
+                "all_proxy",
+            ]
+            .into_iter()
+            .filter_map(|key| {
+                let url = Url::parse(&std::env::var(key).ok()?).ok()?;
+                Some(url.host_str()?.to_owned())
+            })
+            .collect();
+            builder = builder.dns_resolver(Arc::new(PublicDns { proxies }));
         }
         // Allow managed networks to supply their trusted roots without disabling TLS verification.
         if let Some(path) = std::env::var_os("SSL_CERT_FILE") {
@@ -318,7 +339,8 @@ impl FetchClient {
         req: FetchRequest,
         accept: Option<String>,
     ) -> Result<FetchResponse, FetchError> {
-        let mut url = parse_and_validate_url(&req.url, self.config.allow_private_hosts).await?;
+        // A cache hit performs no network I/O. Defer DNS until a connection is needed.
+        let mut url = parse_and_validate_url(&req.url, true).await?;
         url.set_fragment(None);
         let canonical = match &accept {
             Some(header) => format!("{url}\naccept:{header}"),
@@ -344,6 +366,7 @@ impl FetchClient {
             }
         }
 
+        validate_url(&url, self.config.allow_private_hosts).await?;
         let mut redirects = 0usize;
         loop {
             if self.config.robots && !is_api_like_host(&url) {
@@ -545,7 +568,8 @@ impl FetchClient {
         };
         let entry: CacheEntry =
             serde_json::from_slice(value.value()).map_err(|e| FetchError::Cache(e.to_string()))?;
-        let write = db.begin_write().map_err(cache_error)?;
+        let mut write = db.begin_write().map_err(cache_error)?;
+        write.set_durability(redb::Durability::None);
         write
             .open_table(ACCESS)
             .map_err(cache_error)?
@@ -559,10 +583,11 @@ impl FetchClient {
         let Some(db) = &self.cache_db else {
             return Ok(());
         };
-        let write_txn = db
+        let mut write_txn = db
             .begin_write()
             .map_err(|e| FetchError::Cache(e.to_string()))?;
         {
+            write_txn.set_durability(redb::Durability::None);
             let mut table = write_txn
                 .open_table(CACHE_TABLE)
                 .map_err(|e| FetchError::Cache(e.to_string()))?;
@@ -657,6 +682,7 @@ impl FetchClient {
 
     async fn fetch_robots(&self, robots_url: &str) -> Result<RobotsEntry, FetchError> {
         let mut url = parse_and_validate_url(robots_url, self.config.allow_private_hosts).await?;
+        validate_url(&url, self.config.allow_private_hosts).await?;
         let mut redirects = 0usize;
         loop {
             let host = url
@@ -733,10 +759,11 @@ impl FetchClient {
         let Some(db) = &self.cache_db else {
             return Ok(());
         };
-        let write_txn = db
+        let mut write_txn = db
             .begin_write()
             .map_err(|e| FetchError::Cache(e.to_string()))?;
         {
+            write_txn.set_durability(redb::Durability::None);
             let mut table = write_txn
                 .open_table(ROBOTS_TABLE)
                 .map_err(|e| FetchError::Cache(e.to_string()))?;

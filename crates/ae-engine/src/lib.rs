@@ -4,10 +4,10 @@ use ae_fetch::{FetchClient, FetchConfig};
 use ae_passages::TextSplitter;
 use ae_reader::ExtractiveReader;
 use ae_retrieve::HybridRanker;
-use ae_sources::adapters::{local::LocalDirAdapter, wikipedia::WikipediaAdapter};
+use ae_sources::adapters::local::LocalDirAdapter;
 use ae_types::{
     duration_ms, not_found_answer, Answer, Document, NoopSink, Passage, Ranker, Reader, Scored,
-    SourceAdapter, Splitter, Timings,
+    Splitter, Timings,
 };
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
@@ -45,6 +45,7 @@ pub struct ResultSet {
 /// Reusable answer engine. Local mode never constructs an HTTP client.
 #[derive(Clone)]
 pub struct Engine {
+    mode: &'static str,
     local: Option<Arc<Vec<Passage>>>,
     client: Arc<tokio::sync::OnceCell<FetchClient>>,
     titles: Vec<String>,
@@ -71,6 +72,7 @@ impl Engine {
                 ranges.push(start..passages.len());
             }
             Ok(Self {
+                mode: "local",
                 local: Some(Arc::new(passages)),
                 client: Arc::default(),
                 ranges,
@@ -83,6 +85,7 @@ impl Engine {
     /// Search Wikipedia using the guarded HTTP fetcher.
     pub fn wikipedia() -> Self {
         Self {
+            mode: "wikipedia",
             local: None,
             client: Arc::default(),
             titles: vec![],
@@ -97,11 +100,95 @@ impl Engine {
 
     /// Name of the configured source.
     pub fn source(&self) -> &'static str {
-        if self.local.is_some() {
-            "local"
+        self.mode
+    }
+
+    /// Explicitly opt into a remote adapter, or automatic source selection.
+    pub fn remote(name: &str) -> Option<Self> {
+        let mode = [
+            "wikipedia",
+            "auto",
+            "github",
+            "wikidata",
+            "arxiv",
+            "docs",
+            "stackexchange",
+            "hackernews",
+        ]
+        .into_iter()
+        .find(|n| *n == name)?;
+        Some(Self {
+            mode,
+            ..Self::wikipedia()
+        })
+    }
+
+    async fn question_client(&self) -> Result<FetchClient, Error> {
+        Ok(self
+            .client
+            .get_or_try_init(|| async {
+                tokio::task::spawn_blocking(|| {
+                    FetchClient::new(FetchConfig {
+                        cache_dir: std::env::var_os("XDG_CACHE_HOME")
+                            .map(PathBuf::from)
+                            .or_else(|| {
+                                std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache"))
+                            })
+                            .map(|p| p.join("polymath")),
+                        ..Default::default()
+                    })
+                })
+                .await?
+                .map_err(Error::from)
+            })
+            .await?
+            .for_question())
+    }
+
+    async fn remote_documents(
+        &self,
+        q: &ae_types::Query,
+    ) -> Result<(Vec<String>, Vec<Document>), Error> {
+        let client = Arc::new(self.question_client().await?);
+        let adapters = ae_sources::all_adapters(&Default::default());
+        let available = adapters.iter().map(|a| a.id()).collect::<Vec<_>>();
+        let mut ids = if self.mode == "auto" {
+            ae_query::select_sources(q, &available)
         } else {
-            "wikipedia"
+            vec![self.mode.into()]
+        };
+        ids.truncate(3);
+        let mut jobs = tokio::task::JoinSet::new();
+        for (order, id) in ids.iter().enumerate() {
+            if let Some(adapter) = adapters.iter().find(|a| a.id() == *id).cloned() {
+                let fx = client.clone();
+                let mut query = q.clone();
+                if id == "wikipedia" {
+                    query.search_query = ae_query::encyclopedia_search(q);
+                }
+                jobs.spawn(async move { (order, adapter.fetch(&query, fx.as_ref()).await) });
+            }
         }
+        let mut batches = std::collections::BTreeMap::new();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+        while let Ok(Some(job)) = tokio::time::timeout_at(deadline, jobs.join_next()).await {
+            match job? {
+                (i, Ok(batch)) => {
+                    batches.insert(i, batch);
+                }
+                (_, Err(e)) if ids.len() == 1 => return Err(e.into()),
+                (_, Err(e)) => tracing::warn!(error=%e,"source unavailable"),
+            }
+        }
+        jobs.abort_all();
+        if batches.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "no source available within deadline",
+            )
+            .into());
+        }
+        Ok((ids, batches.into_values().flatten().collect()))
     }
 
     /// Analyze, retrieve and read a question.
@@ -121,27 +208,12 @@ impl Engine {
         let start = Instant::now();
         let q = ae_query::analyze(question.trim());
         let mut timings = Timings::default();
+        let mut tried = vec![self.source().into()];
         let passages = if let Some(snapshot) = &self.local {
             snapshot.clone()
         } else {
-            let client = self
-                .client
-                .get_or_try_init(|| async {
-                    tokio::task::spawn_blocking(|| {
-                        FetchClient::new(FetchConfig {
-                            cache_dir: std::env::var_os("XDG_CACHE_HOME")
-                                .map(|p| PathBuf::from(p).join("polymath")),
-                            ..Default::default()
-                        })
-                    })
-                    .await?
-                    .map_err(Error::from)
-                })
-                .await?
-                .for_question();
-            let mut search = q.clone();
-            search.search_query = ae_query::encyclopedia_search(&q);
-            let docs = WikipediaAdapter::default().fetch(&search, &client).await?;
+            let (ids, docs) = self.remote_documents(&q).await?;
+            tried = ids;
             tokio::task::spawn_blocking(move || Arc::new(split(&docs))).await?
         };
         timings
@@ -167,7 +239,7 @@ impl Engine {
             .insert("read".into(), duration_ms(read.elapsed()));
         timings.total_ms = duration_ms(start.elapsed());
         answer.timings = timings;
-        answer.sources_tried = vec![self.source().into()];
+        answer.sources_tried = tried;
         Ok(ResultSet { answer, evidence })
     }
 }
