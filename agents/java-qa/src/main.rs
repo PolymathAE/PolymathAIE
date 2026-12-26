@@ -15,7 +15,7 @@ struct Args {
     #[arg(long, default_value = "eval/agents/java-qa/corpus")]
     dir: PathBuf,
     /// Explicitly allow network access to an engine adapter.
-    #[arg(long,value_parser=["auto","docs","github","stackexchange"],conflicts_with="dir")]
+    #[arg(long,value_parser=["auto","github","stackexchange"],conflicts_with="dir")]
     online: Option<String>,
     /// Private directory for audit.jsonl (defaults to the user data directory).
     #[arg(long)]

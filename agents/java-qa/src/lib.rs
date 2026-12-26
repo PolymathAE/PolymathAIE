@@ -67,6 +67,41 @@ fn prepare(q: &str) -> (String, Vec<String>) {
     }
     (search, required)
 }
+// Auto routing can surface Rust crates and web platform docs with coincidental
+// keyword overlap. These are not Java reference material.
+fn unrelated_source(url: &str) -> bool {
+    [
+        "https://crates.io/",
+        "https://docs.rs/",
+        "https://developer.mozilla.org/",
+    ]
+    .iter()
+    .any(|prefix| url.starts_with(prefix))
+}
+// A mention inside an installation recipe does not define a project.
+fn definition_matches(question: &str, body: &str) -> bool {
+    let q = question.trim_end_matches('?').to_ascii_lowercase();
+    let Some(subject) = q
+        .strip_prefix("what is ")
+        .or_else(|| q.strip_prefix("what are "))
+    else {
+        return true;
+    };
+    let subject = subject
+        .trim_start_matches("a ")
+        .trim_start_matches("an ")
+        .trim_start_matches("the ");
+    if subject.split_whitespace().count() != 1 {
+        return true;
+    }
+    let definition = |s: &str| {
+        [" is ", " are ", " stands for ", " refers to ", " means "]
+            .iter()
+            .any(|verb| body.contains(&format!("{s}{verb}")))
+    };
+    definition(subject)
+        || expand(subject).is_some_and(|alias| definition(&alias.to_ascii_lowercase()))
+}
 struct JavaQa(Planner);
 #[async_trait]
 impl Agent for JavaQa {
@@ -117,16 +152,30 @@ impl Agent for JavaQa {
         if let Some(slot @ Some(_)) = result.answers.first_mut() {
             let answer = slot.as_ref().unwrap();
             let body = answer.text.to_ascii_lowercase();
-            if required.iter().any(|term| {
+            let missing = required.iter().any(|term| {
                 !body
                     .split(|c: char| !c.is_ascii_alphanumeric() && c != '.' && c != '_')
                     .any(|part| part.trim_matches('.') == term)
-            }) {
+            });
+            let unrelated = answer
+                .citations
+                .iter()
+                .any(|cite| unrelated_source(&cite.url));
+            let off_topic =
+                self.spec().grant == Capability::NetRead && !definition_matches(&task.0, &body);
+            if missing || unrelated || off_topic {
+                let reason = if off_topic {
+                    "no definition in evidence"
+                } else if unrelated {
+                    "unrelated documentation source"
+                } else {
+                    "missing identifier or version"
+                };
                 *slot = None;
                 result.confidence = 0.;
                 result
                     .trace
-                    .push(json!({"decision":"unknown","reason":"missing identifier or version"}));
+                    .push(json!({"decision":"unknown","reason":reason}));
             }
         }
         result
@@ -163,4 +212,35 @@ pub async fn ask(pool: &Pool, grant: Capability, question: &str) -> std::io::Res
     };
     pool.run_with(spec, Task(question.into()), |s| JavaQa(Planner(s)))
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn online_definition_requires_more_than_a_mention() {
+        assert!(!definition_matches(
+            "What is Maven?",
+            "install a jar file into your local maven repository"
+        ));
+        assert!(definition_matches(
+            "What is Maven?",
+            "apache maven is a build automation tool."
+        ));
+        assert!(definition_matches(
+            "How do I install Maven?",
+            "install maven by downloading a binary archive."
+        ));
+    }
+    #[test]
+    fn rust_package_is_not_java_documentation() {
+        assert!(unrelated_source("https://crates.io/crates/maven-haste"));
+        assert!(unrelated_source(
+            "https://developer.mozilla.org/en-US/docs/Web/JavaScript"
+        ));
+        assert!(!unrelated_source("file:///notes/maven.txt"));
+        assert!(!unrelated_source(
+            "https://github.com/apache/maven/issues/1"
+        ));
+    }
 }

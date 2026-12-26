@@ -8,7 +8,7 @@ cargo run --locked -p java-qa -- --dir ./my-notes --json 'What is a BOM?'
 cargo test --locked -p java-qa --test development -- --nocapture
 ```
 
-One question is allowed per invocation. The default corpus contains 28 short, original study notes. For network access, choose one of `--online docs`, `--online stackexchange`, `--online github` or `--online auto`. The selected providers receive your question and any abbreviation expansions. Omit sensitive details. The agent allows at most two engine calls, including retries, within 12.5 seconds. Each remote call reserves up to 12 requests. No code from answers is executed.
+One question is allowed per invocation. The default corpus contains 28 short, original study notes. Use `--dir` for your own Java documentation in UTF-8 text files. Automatic routing can query MDN and crates.io through the shared engine, but the Java agent rejects these citations. For network access, choose `--online stackexchange`, `--online github` or `--online auto`. The selected providers receive your question and any abbreviation expansions. Omit sensitive details. The agent allows at most two engine calls, including retries, within 12.5 seconds. Each remote call reserves up to 12 requests. No code from answers is executed.
 
 The local audit file contains full questions, tool results, costs and decisions, including any discarded answer. Read the final `answers` field for accepted results. Null means unknown. The runtime rotates `audit.jsonl` at 4 MiB and keeps one previous file. Choose a private directory with `--audit-dir`. The default is `$XDG_DATA_HOME/polymath/java-qa` or `~/.local/share/polymath/java-qa`.
 
