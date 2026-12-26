@@ -1,0 +1,49 @@
+What does JPA map entities to?	relational tables	persistence
+What is the issue tracker link for MistQuartz?	NOT_FOUND	-
+What does JNI connect to?	native functions	native
+How does JPMS expose a package?	exports	modules
+What error can an exhausted heap produce?	OutOfMemoryError	heap
+Which Gradle tool runs a build with a configured distribution?	wrapper	wrapper
+Where is a web application archive deployed?	servlet container	webapp
+Which keyword declares module dependencies?	requires	modules
+How does JaCoCo record coverage?	instrumenting Java bytecode	coverage
+Who manages memory for running programs?	Java Virtual Machine	machine
+What do Maven coordinates identify?	an artifact	coordinates
+What kind of tasks benefit from Loom?	concurrent blocking tasks	concurrency
+What is JDBC used for?	relational databases	database
+Which exception describes an index outside the valid range?	IndexOutOfBoundsException	bounds
+Which phase follows integration testing before install?	verify	lifecycle
+What goes inside a JAR?	class files and resources	archive
+Does Maven support QuillPlugin?	NOT_FOUND	-
+Which three fields make up GAV?	groupId, artifactId and version	coordinates
+When did Java 43 introduce native functions?	NOT_FOUND	-
+What does ObjectMapper use readValue for?	deserialize JSON	json
+When does JUnit Jupiter run BeforeEach?	before every test method	testing
+What happens if an object cannot be cast to a target type?	ClassCastException	casts
+How do I set the Maven project version to 8.72?	NOT_FOUND	-
+How does Mockito mock a LatticeClient?	NOT_FOUND	-
+What does the Maven project object model describe?	project dependencies	descriptor
+What is the JDK 52 installation size?	NOT_FOUND	-
+What performs Jakarta Persistence operations?	entity manager	persistence
+What can an OOME indicate?	heap is exhausted	heap
+What does gradlew download?	Gradle distribution	wrapper
+How can Mockito check interactions?	verify	mocks
+Why import a BOM?	aligns dependency versions	platform
+How can Gradle run a NimbusBuild task?	NOT_FOUND	-
+Which annotation runs setup before every test method?	BeforeEach	testing
+What exception can a class loader throw for a missing name?	ClassNotFoundException	loader
+When does a just in time compiler run?	runtime	compiler
+What is the default license for the JasperFalcon repository?	NOT_FOUND	-
+How does a bill of materials align modules?	dependency management	platform
+What does the JVM execute?	bytecode	machine
+What does JaCoCo measure?	code coverage	coverage
+What happens before measurement in JMH?	warmup iterations	benchmarks
+How does Java Database Connectivity access databases?	drivers	database
+Does Java 87 support virtual threads?	NOT_FOUND	-
+Can Java Flight Recorder export a CedarTrace file?	NOT_FOUND	-
+Where is a POM stored?	pom.xml	descriptor
+Which compiler ships with the JDK?	javac	toolkit
+Which Jackson method reads JSON into objects?	readValue	json
+When are objects eligible for garbage collection?	no longer reachable	memory
+What is the Java Runtime Environment for?	running Java applications	runtime
+Which format underlies a Java archive?	ZIP	archive

@@ -31,7 +31,18 @@ impl Pool {
     }
     /// Run a bounded read-only plan. Reserve before dispatch so parallel jobs
     /// cannot overspend. Cancellation conservatively consumes the reservation.
-    pub async fn run(&self, mut spec: AgentSpec, task: Task) -> std::io::Result<Outcome> {
+    pub async fn run(&self, spec: AgentSpec, task: Task) -> std::io::Result<Outcome> {
+        self.run_with(spec, task, Planner).await
+    }
+    /// Construct a trusted domain planner with the reserved budget. Like the
+    /// built-in planner, it must enforce the supplied limits on each tool call.
+    pub async fn run_with<A: Agent>(
+        &self,
+        mut spec: AgentSpec,
+        task: Task,
+        build: impl FnOnce(AgentSpec) -> A,
+    ) -> std::io::Result<Outcome> {
+        let name = spec.name;
         let start = Instant::now();
         let max_ms = spec.budget.ms.min(
             self.remaining
@@ -52,9 +63,8 @@ impl Pool {
             left.tokens -= reserved.tokens;
             drop(left);
             spec.budget = reserved;
-            let planner = Planner(spec);
+            let planner = build(spec);
             let out = planner.run(task, &Runtime { tool: &self.ask }).await;
-            spec = planner.0;
             let mut left = self.remaining.lock().await;
             left.requests += reserved.requests.saturating_sub(out.cost.requests);
             left.tokens += reserved.tokens.saturating_sub(out.cost.tokens);
@@ -66,7 +76,7 @@ impl Pool {
                 ..Default::default()
             }
         };
-        self.record(spec.name, &outcome).await?;
+        self.record(name, &outcome).await?;
         Ok(outcome)
     }
     async fn record(&self, agent: &str, outcome: &Outcome) -> std::io::Result<()> {

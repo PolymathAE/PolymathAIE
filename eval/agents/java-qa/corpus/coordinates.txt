@@ -1,0 +1,1 @@
+Maven coordinates identify an artifact using groupId, artifactId and version.

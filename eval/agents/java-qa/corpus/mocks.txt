@@ -1,0 +1,1 @@
+Mockito creates mock objects and provides verify to check interactions with collaborators.

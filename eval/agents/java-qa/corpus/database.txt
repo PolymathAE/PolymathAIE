@@ -1,0 +1,1 @@
+Java Database Connectivity provides a standard interface for accessing relational databases through drivers.

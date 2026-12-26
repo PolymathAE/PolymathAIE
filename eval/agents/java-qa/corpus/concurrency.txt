@@ -1,0 +1,1 @@
+Virtual threads became a final feature in Java 21 and support large numbers of concurrent blocking tasks.

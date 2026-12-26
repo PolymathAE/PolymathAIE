@@ -1,0 +1,1 @@
+A Java archive bundles class files and resources in a ZIP-based format.
