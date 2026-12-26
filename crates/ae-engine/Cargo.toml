@@ -15,6 +15,7 @@ embed = ["dep:ae-embed"]
 llm = ["dep:ae-llm"]
 
 [dependencies]
+thiserror.workspace = true
 ae-types = { workspace = true }
 ae-query = { workspace = true }
 ae-passages = { workspace = true }
