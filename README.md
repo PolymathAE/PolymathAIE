@@ -67,4 +67,12 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 ```
 
-See the [architecture](ARCHITECTURE-rust.md), [task board](docs/TASKS.md), [agent roadmap](docs/AGENT_LAYER.md), and [.cursor rules](.cursor/rules/). The roadmap includes future work on larger evaluation sets, model-backed readers, MCP tools, and agents.
+Remote sources are opt-in:
+
+```sh
+cargo run --locked --bin ae -- ask "What is photosynthesis?" --sources wikipedia
+cargo run --locked --bin ae -- serve --sources wikipedia,wikidata,stackexchange
+cargo run --locked --bin ae -- mcp
+```
+
+See the [architecture](ARCHITECTURE.md), [task board](docs/TASKS.md), [agent roadmap](docs/AGENT_LAYER.md), [contributors](CONTRIBUTORS.md), and [.cursor rules](.cursor/rules/).

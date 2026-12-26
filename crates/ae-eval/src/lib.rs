@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Evaluate retrieval and extractive answers on question/answer TSV files.
 use ae_engine::Engine;
+use ae_types::Status;
 use std::time::Duration;
 
 /// Aggregate counts, not percentages.
@@ -8,12 +9,18 @@ use std::time::Duration;
 pub struct Report {
     /// Number of questions.
     pub total: usize,
+    /// Answerable questions.
+    pub answerable: usize,
+    /// Unanswerable questions.
+    pub unanswerable: usize,
     /// First passage contains an accepted answer.
     pub hit1: usize,
     /// A top-five passage contains an accepted answer.
     pub hit5: usize,
     /// Final cited answer contains an accepted answer.
     pub matched: usize,
+    /// Unanswerable questions correctly returned as not found.
+    pub not_found_ok: usize,
     /// Total processing time, excluding delays.
     pub elapsed_ms: u64,
 }
@@ -32,7 +39,12 @@ pub enum Error {
     Engine(#[from] ae_engine::Error),
 }
 
-/// Score answerable questions against case-insensitive, pipe-delimited alternatives.
+fn is_unanswerable(terms: &[String]) -> bool {
+    terms.len() == 1 && terms[0] == "not_found"
+}
+
+/// Score questions against case-insensitive, pipe-delimited alternatives.
+/// Use `NOT_FOUND` as the expected value for unanswerable questions.
 pub async fn evaluate(engine: &Engine, tsv: &str, delay: Duration) -> Result<Report, Error> {
     let mut report = Report::default();
     for (i, line) in tsv.lines().enumerate() {
@@ -51,6 +63,13 @@ pub async fn evaluate(engine: &Engine, tsv: &str, delay: Duration) -> Result<Rep
             tokio::time::sleep(delay).await;
         }
         let result = engine.ask(question).await?;
+        report.total += 1;
+        report.elapsed_ms += result.answer.timings.total_ms;
+        if is_unanswerable(&terms) {
+            report.unanswerable += 1;
+            report.not_found_ok += usize::from(result.answer.status == Status::NotFound);
+            continue;
+        }
         let matches = |text: &str| {
             let lower = text.to_lowercase();
             terms.iter().any(|term| lower.contains(term))
@@ -59,12 +78,11 @@ pub async fn evaluate(engine: &Engine, tsv: &str, delay: Duration) -> Result<Rep
             .evidence
             .iter()
             .position(|s| matches(&s.passage.text));
-        report.total += 1;
+        report.answerable += 1;
         report.hit1 += usize::from(rank == Some(0));
         report.hit5 += usize::from(rank.is_some());
         report.matched +=
             usize::from(!result.answer.citations.is_empty() && matches(&result.answer.text));
-        report.elapsed_ms += result.answer.timings.total_ms;
     }
     if report.total == 0 {
         return Err(Error::Empty);
@@ -87,10 +105,11 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(
-            (report.total, report.hit1, report.hit5, report.matched),
-            (6, 6, 6, 6)
-        );
+        assert_eq!(report.hit1, report.answerable);
+        assert_eq!(report.hit5, report.answerable);
+        assert_eq!(report.matched, report.answerable);
+        assert_eq!(report.not_found_ok, report.unanswerable);
+        assert!(report.answerable >= 6);
         let missing = engine.ask("What is photosynthesis?").await.unwrap().answer;
         assert_eq!(missing.status, ae_types::Status::NotFound);
         assert!(missing.citations.is_empty());

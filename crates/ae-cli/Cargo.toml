@@ -17,6 +17,8 @@ path = "src/main.rs"
 ae-server = { path = "../ae-server" }
 ae-engine = { workspace = true }
 ae-eval = { workspace = true }
+ae-fetch = { path = "../ae-fetch" }
+ae-mcp = { path = "../ae-mcp" }
 anyhow = "1"
 clap = { workspace = true }
 serde_json = { workspace = true }

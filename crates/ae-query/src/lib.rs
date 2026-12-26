@@ -600,7 +600,7 @@ mod tests {
             ),
         ];
         let questions = eval_file("questions-offline.tsv");
-        assert_eq!(questions.len(), 6);
+        assert!(questions.len() >= 6);
         for (question, qtype) in expected {
             assert!(
                 questions.contains(&question.to_owned()),
@@ -737,6 +737,8 @@ mod tests {
         assert_eq!(q.raw, "What is the capital of Australia?");
         let dev = analyze("How do I fix NullPointerException in pom.xml?");
         assert_eq!(dev.keywords, ["fix", "nullpointerexception", "pom.xml"]);
+        let cpp = analyze("How do I fix a C++ linker error?");
+        assert!(cpp.keywords.iter().any(|k| k == "c++"));
     }
 
     #[test]

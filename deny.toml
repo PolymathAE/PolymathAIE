@@ -1,5 +1,5 @@
 # cargo-deny configuration.
-# Pure-Rust policy: see docs/adr/0001-pure-rust.md and ARCHITECTURE-rust.md §7/§10.
+# Pure-Rust policy: see docs/adr/0001-pure-rust.md and ARCHITECTURE.md §7/§10.
 
 [graph]
 all-features = true
@@ -21,6 +21,7 @@ allow = [
     "Unicode-DFS-2016",
     "Zlib",
     "CC0-1.0",
+    "CDLA-Permissive-2.0",
     "MPL-2.0",
     "Unlicense",
 ]
