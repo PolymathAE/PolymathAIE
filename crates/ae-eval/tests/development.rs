@@ -13,3 +13,16 @@ async fn development_gate() {
         assert!(scores[key].as_f64().unwrap() >= threshold, "{scores}");
     }
 }
+
+#[tokio::test]
+async fn developer_how_to_retrieval() {
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../eval/v1");
+    let engine = Engine::local(base.join("corpus")).await.unwrap();
+    let rows = include_str!("../../../eval/v1/development.tsv")
+        .lines()
+        .filter(|s| s.starts_with("how-to\t"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let scores = ae_eval::benchmark(&engine, &rows).await.unwrap();
+    assert!(scores["hit5"].as_f64().unwrap() >= 80., "{scores}");
+}

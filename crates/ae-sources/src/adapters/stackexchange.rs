@@ -110,7 +110,7 @@ impl SourceAdapter for StackExchangeAdapter {
                 .and_then(|x| x.as_str())
                 .unwrap_or("https://stackoverflow.com/");
             let score = item.get("score").and_then(|x| x.as_i64());
-            let accepted = item.get("accepted_answer_id").is_some();
+            let accepted = false;
             let url = Url::parse(link)
                 .unwrap_or_else(|_| Url::parse("https://stackoverflow.com/").unwrap());
             let text = html_to_text(body);
@@ -238,7 +238,13 @@ mod tests {
             .await
             .unwrap();
         assert!(docs.len() >= 2);
-        assert!(docs.iter().any(|d| d.meta.accepted));
+        use ae_types::Splitter;
+        assert_eq!(docs.iter().filter(|d| d.meta.accepted).count(), 1);
+        let answer = docs.iter().find(|d| d.meta.accepted).unwrap();
+        let parts = ae_passages::TextSplitter.split(answer);
+        assert!(parts.iter().any(|p| p.kind == ae_types::PassageKind::Code
+            && p.text.contains("s.length()")
+            && p.prior > 1.25));
         assert!(docs.iter().any(|d| d.text.contains("NullPointerException")));
         assert!(docs.iter().any(|d| d.text.contains("```")));
     }

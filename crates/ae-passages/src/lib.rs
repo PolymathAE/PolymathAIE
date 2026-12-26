@@ -132,7 +132,13 @@ fn flush(
             index,
             kind: PassageKind::Prose,
             heading: heading.clone(),
-            prior: 1.0,
+            prior: if d.source == "stackexchange" {
+                let votes = d.meta.votes.unwrap_or_default().clamp(-10, 100) as f32;
+                (if d.meta.accepted { 1.25 } else { 1. })
+                    * (1. + votes.signum() * votes.abs().ln_1p() * 0.04)
+            } else {
+                1.
+            },
         });
     }
     buf.clear();
@@ -150,7 +156,40 @@ fn split_text(d: &Document) -> Vec<Passage> {
         MIN_BOUNDARY_CHARS
     };
 
-    for line in d.text.split('\n') {
+    let mut lines = d.text.lines();
+    while let Some(line) = lines.next() {
+        if line.trim_start().starts_with("```") {
+            flush(&mut buf, d, &mut out, 1, &current_heading);
+            let mut code = String::new();
+            for row in lines.by_ref() {
+                if row.trim() == "```" {
+                    break;
+                }
+                code.push_str(row);
+                code.push('\n');
+            }
+            if !code.trim().is_empty() {
+                flush(&mut code, d, &mut out, 1, &current_heading);
+                if let Some(part) = out.last_mut() {
+                    part.kind = PassageKind::Code;
+                }
+            }
+            continue;
+        }
+        if line.contains('\t') || line.trim_start().starts_with("- ") {
+            flush(&mut buf, d, &mut out, 1, &current_heading);
+            if !line.trim().is_empty() {
+                flush(&mut line.to_string(), d, &mut out, 1, &current_heading);
+                if let Some(part) = out.last_mut() {
+                    part.kind = if line.contains('\t') {
+                        PassageKind::Table
+                    } else {
+                        PassageKind::List
+                    };
+                }
+            }
+            continue;
+        }
         let para = line.trim();
         if para.is_empty() {
             continue;

@@ -172,6 +172,7 @@ dependencies = [
 name = "ae-sources"
 version = "0.1.0"
 dependencies = [
+ "ae-passages",
  "ae-types",
  "async-trait",
  "futures",
