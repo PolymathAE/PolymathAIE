@@ -3,8 +3,7 @@
 //!
 //! Ports the Java prototype `Bm25`/`Retriever` ranking behavior.
 
-use once_cell::sync::Lazy;
-use regex::Regex;
+pub use ae_text::{keywords, tokens};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
@@ -16,65 +15,18 @@ pub mod priors {
     pub const LEAD_PASSAGE_BOOST: f32 = 1.6;
     /// Boost when all title tokens are contained in query tokens.
     pub const TITLE_MATCH_BOOST: f32 = 1.3;
-    /// Penalty for very short/fragement passages.
+    /// Prefer encyclopedic introductions over incidental mentions in long articles.
+    pub const ARTICLE_LEAD_BOOST: f32 = 2.0;
+    /// An introduction to the named subject is stronger than a related article.
+    pub const SUBJECT_LEAD_BOOST: f32 = 2.0;
+    /// Back matter contains keywords but rarely supports a direct answer.
+    pub const BACK_MATTER_PENALTY: f32 = 0.1;
+    /// Penalty for very short fragment passages.
     pub const FRAGMENT_PENALTY: f32 = 0.5;
     /// Fragment length threshold (chars).
     pub const FRAGMENT_MAX_CHARS: usize = 60;
     /// Boost when heading tokens overlap query tokens.
     pub const HEADING_OVERLAP_BOOST: f32 = 1.15;
-}
-
-static WORD_RE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"[a-z0-9]+(?:[.#+][a-z0-9]+)*").expect("valid regex"));
-
-static STOPWORDS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
-    [
-        "a", "an", "the", "is", "are", "was", "were", "be", "been", "am", "do", "does", "did",
-        "of", "to", "in", "on", "at", "for", "from", "by", "with", "and", "or", "but", "not", "no",
-        "it", "its", "this", "that", "these", "those", "what", "which", "who", "whom", "whose",
-        "when", "where", "why", "how", "can", "could", "should", "would", "will", "shall", "may",
-        "might", "i", "you", "he", "she", "we", "they", "me", "my", "your", "our", "their", "as",
-        "so", "if", "than", "then", "there", "about", "into", "over", "between", "vs", "versus",
-        "use", "using",
-    ]
-    .into_iter()
-    .collect()
-});
-
-/// Lowercased keywords with stop-words removed (not stemmed), Java `Text.keywords` parity.
-pub fn keywords(s: &str) -> Vec<String> {
-    let lower = s.to_lowercase();
-    let mut out = Vec::new();
-    for m in WORD_RE.find_iter(&lower) {
-        let w = m.as_str();
-        if !STOPWORDS.contains(w) {
-            out.push(w.to_string());
-        }
-    }
-    out
-}
-
-fn stem(w: &str) -> String {
-    if w.len() > 4 && w.ends_with("ies") {
-        let mut s = w[..w.len() - 3].to_string();
-        s.push('y');
-        return s;
-    }
-    if w.len() > 5 && w.ends_with("ing") {
-        return w[..w.len() - 3].to_string();
-    }
-    if w.len() > 4 && w.ends_with("ed") {
-        return w[..w.len() - 2].to_string();
-    }
-    if w.len() > 3 && w.ends_with('s') && !w.ends_with("ss") {
-        return w[..w.len() - 1].to_string();
-    }
-    w.to_string()
-}
-
-/// Keywords, stemmed - Java `Text.tokens` parity.
-pub fn tokens(s: &str) -> Vec<String> {
-    keywords(s).into_iter().map(|k| stem(&k)).collect()
 }
 
 fn query_tokens(q: &Query) -> Vec<String> {
@@ -201,6 +153,27 @@ pub fn apply_priors(mut scored: Vec<Scored>, q: &Query, k: usize) -> Vec<Scored>
         let title_toks = tokens(&p.doc_title);
         if !title_toks.is_empty() && title_toks.iter().all(|t| q_tokens.contains(t)) {
             score *= priors::TITLE_MATCH_BOOST;
+        }
+
+        if p.source == "wikipedia" {
+            if lead_matters && p.index == 0 {
+                score *= priors::ARTICLE_LEAD_BOOST;
+                if !title_toks.is_empty() && title_toks.iter().all(|t| q_tokens.contains(t)) {
+                    score *= priors::SUBJECT_LEAD_BOOST;
+                }
+            }
+            if matches!(
+                p.heading.as_deref(),
+                Some(
+                    "See also"
+                        | "External links"
+                        | "References"
+                        | "Further reading"
+                        | "Bibliography"
+                )
+            ) {
+                score *= priors::BACK_MATTER_PENALTY;
+            }
         }
 
         if p.text.chars().count() < priors::FRAGMENT_MAX_CHARS {

@@ -14,6 +14,9 @@ use std::{path::PathBuf, sync::Arc, time::Instant};
 /// Failure to load evidence or run a pipeline stage.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Requested document was not part of the local snapshot.
+    #[error("unknown document")]
+    UnknownDocument,
     /// Invalid directory.
     #[error("corpus: {0}")]
     Io(#[from] std::io::Error),
@@ -44,6 +47,7 @@ pub struct ResultSet {
 pub struct Engine {
     local: Option<Arc<Vec<Passage>>>,
     titles: Vec<String>,
+    ranges: Vec<std::ops::Range<usize>>,
 }
 
 fn split(docs: &[Document]) -> Vec<Passage> {
@@ -58,8 +62,16 @@ impl Engine {
         tokio::task::spawn_blocking(move || {
             let docs = LocalDirAdapter::new(dir.canonicalize()?).load()?;
             let titles = docs.iter().map(|d| d.title.clone()).collect();
+            let mut passages = Vec::new();
+            let mut ranges = Vec::new();
+            for doc in &docs {
+                let start = passages.len();
+                passages.extend(TextSplitter.split(doc));
+                ranges.push(start..passages.len());
+            }
             Ok(Self {
-                local: Some(Arc::new(split(&docs))),
+                local: Some(Arc::new(passages)),
+                ranges,
                 titles,
             })
         })
@@ -71,6 +83,7 @@ impl Engine {
         Self {
             local: None,
             titles: vec![],
+            ranges: vec![],
         }
     }
 
@@ -90,17 +103,35 @@ impl Engine {
 
     /// Analyze, retrieve and read a question.
     pub async fn ask(&self, question: &str) -> Result<ResultSet, Error> {
+        self.ask_in(question, None).await
+    }
+
+    /// Limit retrieval to an optional index into the loaded titles.
+    pub async fn ask_in(
+        &self,
+        question: &str,
+        document: Option<usize>,
+    ) -> Result<ResultSet, Error> {
+        let range = document
+            .map(|id| self.ranges.get(id).cloned().ok_or(Error::UnknownDocument))
+            .transpose()?;
         let start = Instant::now();
         let q = ae_query::analyze(question.trim());
         let mut timings = Timings::default();
         let passages = if let Some(snapshot) = &self.local {
             snapshot.clone()
         } else {
-            let client = tokio::task::spawn_blocking(|| FetchClient::new(FetchConfig {
-                cache_dir: None,
-                ..Default::default()
-            })).await??;
-            let docs = WikipediaAdapter::default().fetch(&q, &client).await?;
+            let client = tokio::task::spawn_blocking(|| {
+                FetchClient::new(FetchConfig {
+                    cache_dir: std::env::var_os("XDG_CACHE_HOME")
+                        .map(|p| PathBuf::from(p).join("polymath")),
+                    ..Default::default()
+                })
+            })
+            .await??;
+            let mut search = q.clone();
+            search.search_query = ae_query::encyclopedia_search(&q);
+            let docs = WikipediaAdapter::default().fetch(&search, &client).await?;
             tokio::task::spawn_blocking(move || Arc::new(split(&docs))).await?
         };
         timings
@@ -108,7 +139,7 @@ impl Engine {
             .insert("prepare".into(), duration_ms(start.elapsed()));
         let rank = Instant::now();
         let (q, evidence) = tokio::task::spawn_blocking(move || {
-            let ranked = HybridRanker.rank(&passages, &q, 5);
+            let ranked = HybridRanker.rank(&passages[range.unwrap_or(0..passages.len())], &q, 5);
             (q, ranked)
         })
         .await?;

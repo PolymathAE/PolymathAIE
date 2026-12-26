@@ -144,6 +144,24 @@ pub fn analyze(question: &str) -> Query {
     q
 }
 
+/// Build a focused encyclopedia search for abbreviation and alias lookups.
+/// Leave the original query intact for scoring local passages.
+pub fn encyclopedia_search(q: &Query) -> String {
+    let raw = q.raw.trim_end_matches(['?', '.', '!']).to_lowercase();
+    if raw.ends_with(" stand for") || raw.ends_with(" stands for") {
+        if let Some(term) = q.rewrites.first() {
+            return term.clone();
+        }
+    }
+    if let Some((_, alias)) = raw.split_once(" known as ") {
+        let name = alias.trim().trim_start_matches("the ").trim_matches('"');
+        if !name.is_empty() && !name.contains('"') {
+            return format!("\"{name}\"");
+        }
+    }
+    q.search_query.clone()
+}
+
 fn push_unique(out: &mut Vec<String>, value: String) {
     if !value.trim().is_empty() && !out.iter().any(|e| e == &value) {
         out.push(value);
@@ -693,6 +711,22 @@ mod tests {
             QuestionType::Fact
         );
         assert_eq!(analyze("Releases in 2024").qtype, QuestionType::Recent);
+    }
+
+    #[test]
+    fn search_by_alias_or_acronym() {
+        assert_eq!(
+            encyclopedia_search(&analyze("What does HTTP stand for?")),
+            "http"
+        );
+        assert_eq!(
+            encyclopedia_search(&analyze("Which city is known as the Big Apple?")),
+            "\"big apple\""
+        );
+        assert_eq!(
+            encyclopedia_search(&analyze("What is a database?")),
+            "database"
+        );
     }
 
     #[test]
