@@ -6,7 +6,7 @@
 //! size limits, content-type checks, and basic SSRF protections.
 
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -891,6 +891,36 @@ fn robots_allows(rules: &[RobotsRule], path: &str) -> bool {
     }
 }
 
+#[async_trait::async_trait]
+impl ae_types::Fetcher for FetchClient {
+    async fn get(
+        &self,
+        req: ae_types::FetchRequest,
+    ) -> Result<ae_types::FetchResponse, ae_types::FetchError> {
+        use ae_types::FetchError as Error;
+        let response = self
+            .get(FetchRequest::new(req.url))
+            .await
+            .map_err(|e| match e {
+                FetchError::HttpStatus { status, .. } => Error::Status(status),
+                FetchError::PrivateHost(_)
+                | FetchError::RobotsDisallowed(_)
+                | FetchError::BudgetExhausted => Error::Denied(e.to_string()),
+                FetchError::InvalidUrl(_)
+                | FetchError::InvalidHost
+                | FetchError::CredentialsNotAllowed
+                | FetchError::UnsupportedScheme(_) => Error::Invalid(e.to_string()),
+                _ => Error::Network(e.to_string()),
+            })?;
+        Ok(ae_types::FetchResponse {
+            url: response.url,
+            status: response.status,
+            content_type: response.content_type,
+            body: response.body,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1142,35 +1172,5 @@ mod tests {
             FetchError::RobotsDisallowed(_) => {}
             other => panic!("expected RobotsDisallowed, got {other:?}"),
         }
-    }
-}
-
-#[async_trait::async_trait]
-impl ae_types::Fetcher for FetchClient {
-    async fn get(
-        &self,
-        req: ae_types::FetchRequest,
-    ) -> Result<ae_types::FetchResponse, ae_types::FetchError> {
-        use ae_types::FetchError as Error;
-        let response = self
-            .get(FetchRequest::new(req.url))
-            .await
-            .map_err(|e| match e {
-                FetchError::HttpStatus { status, .. } => Error::Status(status),
-                FetchError::PrivateHost(_)
-                | FetchError::RobotsDisallowed(_)
-                | FetchError::BudgetExhausted => Error::Denied(e.to_string()),
-                FetchError::InvalidUrl(_)
-                | FetchError::InvalidHost
-                | FetchError::CredentialsNotAllowed
-                | FetchError::UnsupportedScheme(_) => Error::Invalid(e.to_string()),
-                _ => Error::Network(e.to_string()),
-            })?;
-        Ok(ae_types::FetchResponse {
-            url: response.url,
-            status: response.status,
-            content_type: response.content_type,
-            body: response.body,
-        })
     }
 }

@@ -87,22 +87,22 @@ pub fn all_adapters(config: &SourcesConfig) -> Vec<Arc<dyn SourceAdapter>> {
 
     #[cfg(feature = "github")]
     if is_enabled(config, "github") {
-        out.push(Arc::new(adapters::github::GithubAdapter::default()));
+        out.push(Arc::new(adapters::github::GithubAdapter));
     }
 
     #[cfg(feature = "hackernews")]
     if is_enabled(config, "hackernews") {
-        out.push(Arc::new(adapters::hackernews::HackerNewsAdapter::default()));
+        out.push(Arc::new(adapters::hackernews::HackerNewsAdapter));
     }
 
     #[cfg(feature = "arxiv")]
     if is_enabled(config, "arxiv") {
-        out.push(Arc::new(adapters::arxiv::ArxivAdapter::default()));
+        out.push(Arc::new(adapters::arxiv::ArxivAdapter));
     }
 
     #[cfg(feature = "docs")]
     if is_enabled(config, "docs") {
-        out.push(Arc::new(adapters::docs::DocsAdapter::default()));
+        out.push(Arc::new(adapters::docs::DocsAdapter));
     }
 
     out

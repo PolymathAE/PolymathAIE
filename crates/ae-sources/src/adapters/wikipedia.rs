@@ -189,7 +189,6 @@ impl SourceAdapter for WikipediaAdapter {
 
         let mut docs = Vec::new();
         let mut stream = stream::iter(titles.into_iter().map(|title| {
-            let fx = fx;
             async move {
                 match self.fetch_one(title.clone(), fx).await {
                     Ok(doc) => doc,
@@ -269,6 +268,7 @@ mod tests {
         ]);
         let adapter = WikipediaAdapter::new(2);
         let docs = adapter.fetch(&query("rust"), &fx).await.unwrap();
+        assert!(fx.calls().iter().any(|url| url.contains("prop=extracts")));
         assert!(!docs.is_empty());
         let d = &docs[0];
         assert_eq!(d.source.as_str(), "wikipedia");
