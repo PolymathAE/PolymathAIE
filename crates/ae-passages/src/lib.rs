@@ -4,10 +4,10 @@
 //! This crate ports the Java prototype `PassageSplitter` behavior and provides
 //! HTML-to-text extraction that preserves structural boundaries for splitting.
 
+pub use ae_types::{Document, Passage, PassageId, PassageKind, SourceId, Splitter};
 use once_cell::sync::Lazy;
 use regex::Regex;
 use scraper::{Html, Selector};
-pub use ae_types::{Document, Passage, PassageId, PassageKind, SourceId, Splitter};
 
 static WHITESPACE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+").expect("valid regex"));
 static SENTENCE_SPLIT_RE: Lazy<Regex> =
@@ -334,7 +334,6 @@ pub fn html_to_text(html: &str) -> String {
     cleaned.join("\n")
 }
 
-
 fn has_ignored_ancestor(el: &scraper::ElementRef<'_>, _remove_sel: Option<&Selector>) -> bool {
     for anc in el.ancestors() {
         if let Some(ael) = scraper::ElementRef::wrap(anc) {
@@ -439,7 +438,9 @@ mod tests {
     fn doc_from_fixture(name: &str, title: &str) -> Document {
         Document {
             title: title.to_string(),
-            url: url::Url::parse("https://example.com/test").expect("url").into(),
+            url: url::Url::parse("https://example.com/test")
+                .expect("url")
+                .into(),
             fetched_at: std::time::SystemTime::now(),
             meta: Default::default(),
             text: fixture(name),
@@ -537,9 +538,7 @@ mod tests {
         let html = "<html><body><h1>JUnit</h1><p>JUnit is a unit testing framework for the Java programming language. Tests are methods annotated with @Test.</p></body></html>";
         let passages = split_html(
             "JUnit",
-            url::Url::parse("https://example.com/junit").expect("url").into(),
-            fetched_at: std::time::SystemTime::now(),
-            meta: Default::default(),
+            url::Url::parse("https://example.com/junit").expect("url"),
             SourceId::from("wiki"),
             html,
         );

@@ -26,8 +26,7 @@ use url::Url;
 
 const CACHE_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("CACHE");
 const ROBOTS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("ROBOTS");
-const DEFAULT_USER_AGENT: &str =
-    "ae-fetch/0.1 (+https://github.com/anomalyco/opencode)";
+const DEFAULT_USER_AGENT: &str = "ae-fetch/0.1 (+https://github.com/PolymathAE/PolymathAIE)";
 const DEFAULT_TIMEOUT_SECS: u64 = 6;
 const DEFAULT_MAX_RETRIES: u32 = 3;
 const DEFAULT_MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -65,7 +64,8 @@ pub struct FetchConfig {
 
 impl Default for FetchConfig {
     fn default() -> Self {
-        let user_agent = std::env::var("AE_USER_AGENT").unwrap_or_else(|_| DEFAULT_USER_AGENT.to_string());
+        let user_agent =
+            std::env::var("AE_USER_AGENT").unwrap_or_else(|_| DEFAULT_USER_AGENT.to_string());
         let cache_dir = std::env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
             .or_else(|| Some(PathBuf::from(".ae-cache")));
@@ -290,7 +290,8 @@ impl FetchClient {
                 let next = url
                     .join(location)
                     .map_err(|e| FetchError::InvalidUrl(e.to_string()))?;
-                url = parse_and_validate_url(next.as_str(), self.config.allow_private_hosts).await?;
+                url =
+                    parse_and_validate_url(next.as_str(), self.config.allow_private_hosts).await?;
                 redirects += 1;
                 continue;
             }
@@ -410,16 +411,21 @@ impl FetchClient {
         let Some(db) = &self.cache_db else {
             return Ok(None);
         };
-        let read_txn = db.begin_read().map_err(|e| FetchError::Cache(e.to_string()))?;
+        let read_txn = db
+            .begin_read()
+            .map_err(|e| FetchError::Cache(e.to_string()))?;
         let table = match read_txn.open_table(CACHE_TABLE) {
             Ok(t) => t,
             Err(_) => return Ok(None),
         };
-        let Some(value) = table.get(key).map_err(|e| FetchError::Cache(e.to_string()))? else {
+        let Some(value) = table
+            .get(key)
+            .map_err(|e| FetchError::Cache(e.to_string()))?
+        else {
             return Ok(None);
         };
-        let entry: CacheEntry = serde_json::from_slice(value.value())
-            .map_err(|e| FetchError::Cache(e.to_string()))?;
+        let entry: CacheEntry =
+            serde_json::from_slice(value.value()).map_err(|e| FetchError::Cache(e.to_string()))?;
         Ok(Some(entry))
     }
 
@@ -427,7 +433,9 @@ impl FetchClient {
         let Some(db) = &self.cache_db else {
             return Ok(());
         };
-        let write_txn = db.begin_write().map_err(|e| FetchError::Cache(e.to_string()))?;
+        let write_txn = db
+            .begin_write()
+            .map_err(|e| FetchError::Cache(e.to_string()))?;
         {
             let mut table = write_txn
                 .open_table(CACHE_TABLE)
@@ -437,15 +445,23 @@ impl FetchClient {
                 .insert(key, bytes.as_slice())
                 .map_err(|e| FetchError::Cache(e.to_string()))?;
         }
-        write_txn.commit().map_err(|e| FetchError::Cache(e.to_string()))?;
+        write_txn
+            .commit()
+            .map_err(|e| FetchError::Cache(e.to_string()))?;
         Ok(())
     }
 
     async fn ensure_robots_allowed(&self, url: &Url) -> Result<(), FetchError> {
-        let host = url.host_str().ok_or(FetchError::InvalidHost)?.to_ascii_lowercase();
+        let host = url
+            .host_str()
+            .ok_or(FetchError::InvalidHost)?
+            .to_ascii_lowercase();
         let robots_url = format!("{}://{}/robots.txt", url.scheme(), host_port(url));
         let entry = if let Some(cached) = self.robots_cache_get(&host)? {
-            if !is_expired(cached.fetched_at_secs, Duration::from_secs(DEFAULT_ROBOTS_TTL_SECS)) {
+            if !is_expired(
+                cached.fetched_at_secs,
+                Duration::from_secs(DEFAULT_ROBOTS_TTL_SECS),
+            ) {
                 cached
             } else {
                 self.fetch_and_cache_robots(&host, &robots_url).await?
@@ -465,7 +481,11 @@ impl FetchClient {
         }
     }
 
-    async fn fetch_and_cache_robots(&self, host: &str, robots_url: &str) -> Result<RobotsEntry, FetchError> {
+    async fn fetch_and_cache_robots(
+        &self,
+        host: &str,
+        robots_url: &str,
+    ) -> Result<RobotsEntry, FetchError> {
         let entry = match self.fetch_robots(robots_url).await {
             Ok(e) => e,
             Err(err) => {
@@ -485,7 +505,10 @@ impl FetchClient {
         let mut url = parse_and_validate_url(robots_url, self.config.allow_private_hosts).await?;
         let mut redirects = 0usize;
         loop {
-            let host = url.host_str().ok_or(FetchError::InvalidHost)?.to_ascii_lowercase();
+            let host = url
+                .host_str()
+                .ok_or(FetchError::InvalidHost)?
+                .to_ascii_lowercase();
             self.ensure_budget()?;
             self.wait_for_host_slot(&host).await;
             let resp = self
@@ -504,8 +527,11 @@ impl FetchClient {
                     .get(reqwest::header::LOCATION)
                     .and_then(|v| v.to_str().ok())
                     .ok_or_else(|| FetchError::Http("redirect missing location".to_string()))?;
-                let next = url.join(location).map_err(|e| FetchError::InvalidUrl(e.to_string()))?;
-                url = parse_and_validate_url(next.as_str(), self.config.allow_private_hosts).await?;
+                let next = url
+                    .join(location)
+                    .map_err(|e| FetchError::InvalidUrl(e.to_string()))?;
+                url =
+                    parse_and_validate_url(next.as_str(), self.config.allow_private_hosts).await?;
                 redirects += 1;
                 continue;
             }
@@ -530,16 +556,21 @@ impl FetchClient {
         let Some(db) = &self.cache_db else {
             return Ok(None);
         };
-        let read_txn = db.begin_read().map_err(|e| FetchError::Cache(e.to_string()))?;
+        let read_txn = db
+            .begin_read()
+            .map_err(|e| FetchError::Cache(e.to_string()))?;
         let table = match read_txn.open_table(ROBOTS_TABLE) {
             Ok(t) => t,
             Err(_) => return Ok(None),
         };
-        let Some(value) = table.get(host).map_err(|e| FetchError::Cache(e.to_string()))? else {
+        let Some(value) = table
+            .get(host)
+            .map_err(|e| FetchError::Cache(e.to_string()))?
+        else {
             return Ok(None);
         };
-        let entry: RobotsEntry = serde_json::from_slice(value.value())
-            .map_err(|e| FetchError::Cache(e.to_string()))?;
+        let entry: RobotsEntry =
+            serde_json::from_slice(value.value()).map_err(|e| FetchError::Cache(e.to_string()))?;
         Ok(Some(entry))
     }
 
@@ -547,7 +578,9 @@ impl FetchClient {
         let Some(db) = &self.cache_db else {
             return Ok(());
         };
-        let write_txn = db.begin_write().map_err(|e| FetchError::Cache(e.to_string()))?;
+        let write_txn = db
+            .begin_write()
+            .map_err(|e| FetchError::Cache(e.to_string()))?;
         {
             let mut table = write_txn
                 .open_table(ROBOTS_TABLE)
@@ -557,7 +590,9 @@ impl FetchClient {
                 .insert(host, bytes.as_slice())
                 .map_err(|e| FetchError::Cache(e.to_string()))?;
         }
-        write_txn.commit().map_err(|e| FetchError::Cache(e.to_string()))?;
+        write_txn
+            .commit()
+            .map_err(|e| FetchError::Cache(e.to_string()))?;
         Ok(())
     }
 }
@@ -749,10 +784,17 @@ fn is_allowed_content_type(content_type: &str) -> bool {
         )
 }
 
-async fn read_body_limited(response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>, FetchError> {
+async fn read_body_limited(
+    response: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Vec<u8>, FetchError> {
     let mut out: Vec<u8> = Vec::new();
     let mut stream = response;
-    while let Some(chunk) = stream.chunk().await.map_err(|e| FetchError::Http(e.to_string()))? {
+    while let Some(chunk) = stream
+        .chunk()
+        .await
+        .map_err(|e| FetchError::Http(e.to_string()))?
+    {
         if out.len() + chunk.len() > max_bytes {
             return Err(FetchError::TooLarge(max_bytes));
         }
@@ -763,7 +805,10 @@ async fn read_body_limited(response: reqwest::Response, max_bytes: usize) -> Res
 
 fn is_api_like_host(url: &Url) -> bool {
     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
-    host.starts_with("api.") || host.contains("stackexchange") || host.contains("github") || host.contains("arxiv")
+    host.starts_with("api.")
+        || host.contains("stackexchange")
+        || host.contains("github")
+        || host.contains("arxiv")
 }
 
 fn host_port(url: &Url) -> String {
@@ -803,13 +848,19 @@ fn parse_robots(text: &str) -> Vec<RobotsRule> {
             }
             "allow" if active => {
                 if !value.is_empty() {
-                    rules.push(RobotsRule { allow: true, path: value });
+                    rules.push(RobotsRule {
+                        allow: true,
+                        path: value,
+                    });
                 }
             }
             "disallow" if active => {
                 // Empty disallow means allow all.
                 if !value.is_empty() {
-                    rules.push(RobotsRule { allow: false, path: value });
+                    rules.push(RobotsRule {
+                        allow: false,
+                        path: value,
+                    });
                 }
             }
             _ => {}
@@ -824,7 +875,10 @@ fn robots_allows(rules: &[RobotsRule], path: &str) -> bool {
         if path.starts_with(&rule.path) {
             let replace = match best {
                 None => true,
-                Some(cur) => rule.path.len() > cur.path.len() || (rule.path.len() == cur.path.len() && rule.allow && !cur.allow),
+                Some(cur) => {
+                    rule.path.len() > cur.path.len()
+                        || (rule.path.len() == cur.path.len() && rule.allow && !cur.allow)
+                }
             };
             if replace {
                 best = Some(rule);
@@ -840,8 +894,8 @@ fn robots_allows(rules: &[RobotsRule], path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
     use tempfile::tempdir;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
@@ -1066,7 +1120,9 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path("/robots.txt"))
-            .respond_with(ResponseTemplate::new(200).set_body_string("User-agent: *\nDisallow: /private\n"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string("User-agent: *\nDisallow: /private\n"),
+            )
             .mount(&server)
             .await;
         Mock::given(method("GET"))
@@ -1086,5 +1142,35 @@ mod tests {
             FetchError::RobotsDisallowed(_) => {}
             other => panic!("expected RobotsDisallowed, got {other:?}"),
         }
+    }
+}
+
+#[async_trait::async_trait]
+impl ae_types::Fetcher for FetchClient {
+    async fn get(
+        &self,
+        req: ae_types::FetchRequest,
+    ) -> Result<ae_types::FetchResponse, ae_types::FetchError> {
+        use ae_types::FetchError as Error;
+        let response = self
+            .get(FetchRequest::new(req.url))
+            .await
+            .map_err(|e| match e {
+                FetchError::HttpStatus { status, .. } => Error::Status(status),
+                FetchError::PrivateHost(_)
+                | FetchError::RobotsDisallowed(_)
+                | FetchError::BudgetExhausted => Error::Denied(e.to_string()),
+                FetchError::InvalidUrl(_)
+                | FetchError::InvalidHost
+                | FetchError::CredentialsNotAllowed
+                | FetchError::UnsupportedScheme(_) => Error::Invalid(e.to_string()),
+                _ => Error::Network(e.to_string()),
+            })?;
+        Ok(ae_types::FetchResponse {
+            url: response.url,
+            status: response.status,
+            content_type: response.content_type,
+            body: response.body,
+        })
     }
 }

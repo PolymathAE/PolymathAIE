@@ -8,7 +8,7 @@
 use once_cell::sync::Lazy;
 use regex::Regex;
 
-pub use ae_types::{QuestionType, Query, Router, SourceId};
+pub use ae_types::{Query, QuestionType, Router, SourceId};
 
 static IN_YEAR_RE: Lazy<Option<Regex>> =
     Lazy::new(|| Regex::new(r"(?i)\bin\s+(?:19|20)\d{2}\b").ok());
@@ -48,8 +48,20 @@ static LEADING_QUESTION_RE: Lazy<Option<Regex>> = Lazy::new(|| {
 });
 
 const QUESTION_WORDS: &[&str] = &[
-    "define", "definition", "compare", "comparison", "difference", "mean", "means", "meaning",
-    "stand", "stands", "explain", "describe", "please", "tell",
+    "define",
+    "definition",
+    "compare",
+    "comparison",
+    "difference",
+    "mean",
+    "means",
+    "meaning",
+    "stand",
+    "stands",
+    "explain",
+    "describe",
+    "please",
+    "tell",
 ];
 
 const CONNECTORS: &[&str] = &[
@@ -63,9 +75,7 @@ fn is_error(lower: &str) -> bool {
 }
 
 fn is_strong_recent(lower: &str) -> bool {
-    STRONG_RECENT_RE
-        .as_ref()
-        .is_some_and(|r| r.is_match(lower))
+    STRONG_RECENT_RE.as_ref().is_some_and(|r| r.is_match(lower))
         || IN_YEAR_RE.as_ref().is_some_and(|r| r.is_match(lower))
 }
 
@@ -174,7 +184,11 @@ pub fn rewrites(q: &Query) -> Vec<String> {
             break;
         }
     }
-    let phrase = phrase.split_whitespace().take(10).collect::<Vec<_>>().join(" ");
+    let phrase = phrase
+        .split_whitespace()
+        .take(10)
+        .collect::<Vec<_>>()
+        .join(" ");
     if !phrase.is_empty() {
         push_unique(&mut out, format!("\"{phrase}\""));
     }
@@ -235,7 +249,11 @@ fn capitalized_spans(raw: &str) -> Vec<String> {
             continue;
         }
         let contiguous = prev_end.is_some_and(|end| raw[end..m.start()].trim().is_empty())
-            && prev_end.is_some_and(|end| !raw[end..m.start()].contains(['(', ')', '[', ']', '"', '“', '”', '@', '.', '/', '\\', '+', '#']));
+            && prev_end.is_some_and(|end| {
+                !raw[end..m.start()].contains([
+                    '(', ')', '[', ']', '"', '“', '”', '@', '.', '/', '\\', '+', '#',
+                ])
+            });
         if !contiguous {
             flush(&mut span, &mut out);
         }
@@ -312,22 +330,66 @@ fn has_code_identifier(entities: &[String], keywords: &[String]) -> bool {
             || l.contains('_')
             || code_ext.iter().any(|ext| l.ends_with(ext))
             || l.contains('.')
-    }) || keywords.iter().any(|k| code_ext.iter().any(|ext| k.ends_with(ext)))
+    }) || keywords
+        .iter()
+        .any(|k| code_ext.iter().any(|ext| k.ends_with(ext)))
 }
 
 fn has_dev_term(keywords: &[String], entities: &[String]) -> bool {
     const DEV_TERMS: &[&str] = &[
-        "maven", "pom", "junit", "java", "jvm", "jdk", "gradle", "checkstyle", "spotbugs",
-        "findbugs", "pit", "mutation", "spring", "python", "rust", "cargo", "npm", "node", "docker",
-        "kubernetes", "git", "github", "stack", "overflow", "nullpointerexception", "exception",
-        "error", "annotation", "test", "compiler", "classpath", "dependency", "dependencies",
-        "virtual", "threads", "xml", "api", "sdk", "sql", "react", "typescript", "javascript",
-        "kotlin", "scala", "cpp", "c#",
+        "maven",
+        "pom",
+        "junit",
+        "java",
+        "jvm",
+        "jdk",
+        "gradle",
+        "checkstyle",
+        "spotbugs",
+        "findbugs",
+        "pit",
+        "mutation",
+        "spring",
+        "python",
+        "rust",
+        "cargo",
+        "npm",
+        "node",
+        "docker",
+        "kubernetes",
+        "git",
+        "github",
+        "stack",
+        "overflow",
+        "nullpointerexception",
+        "exception",
+        "error",
+        "annotation",
+        "test",
+        "compiler",
+        "classpath",
+        "dependency",
+        "dependencies",
+        "virtual",
+        "threads",
+        "xml",
+        "api",
+        "sdk",
+        "sql",
+        "react",
+        "typescript",
+        "javascript",
+        "kotlin",
+        "scala",
+        "cpp",
+        "c#",
     ];
     keywords.iter().any(|k| DEV_TERMS.contains(&k.as_str()))
         || entities.iter().any(|e| {
             let l = e.to_lowercase();
-            DEV_TERMS.iter().any(|t| l == *t || l.starts_with(&format!("{t} ")))
+            DEV_TERMS
+                .iter()
+                .any(|t| l == *t || l.starts_with(&format!("{t} ")))
         })
 }
 
@@ -337,8 +399,8 @@ fn has_proper_entity(entities: &[String]) -> bool {
             return false;
         }
         let words = e.split_whitespace().count();
-        let proper_case = e.chars().next().is_some_and(char::is_uppercase)
-            && e.chars().any(char::is_lowercase);
+        let proper_case =
+            e.chars().next().is_some_and(char::is_uppercase) && e.chars().any(char::is_lowercase);
         (words >= 2 || proper_case) && !QUESTION_WORDS.contains(&e.to_lowercase().as_str())
     })
 }
@@ -346,9 +408,12 @@ fn has_proper_entity(entities: &[String]) -> bool {
 fn has_paper_hint(raw: &str, keywords: &[String]) -> bool {
     raw.to_lowercase().contains("arxiv")
         || ARXIV_ID_RE.as_ref().is_some_and(|r| r.is_match(raw))
-        || keywords
-            .iter()
-            .any(|k| matches!(k.as_str(), "paper" | "preprint" | "research" | "theorem" | "arxiv"))
+        || keywords.iter().any(|k| {
+            matches!(
+                k.as_str(),
+                "paper" | "preprint" | "research" | "theorem" | "arxiv"
+            )
+        })
 }
 
 fn has_recent_hint(q: &Query) -> bool {
@@ -390,7 +455,13 @@ fn priority_names(q: &Query, keywords: &[String]) -> Vec<&'static str> {
     let base: &[&'static str] = match q.qtype {
         QuestionType::Definition => &["wikipedia", "wikidata", "docs", "local"],
         QuestionType::HowTo => &["stackexchange", "docs", "github", "wikipedia", "local"],
-        QuestionType::Comparison => &["wikipedia", "wikidata", "hackernews", "stackexchange", "local"],
+        QuestionType::Comparison => &[
+            "wikipedia",
+            "wikidata",
+            "hackernews",
+            "stackexchange",
+            "local",
+        ],
         QuestionType::Why => &["wikipedia", "stackexchange", "docs", "hackernews", "local"],
         QuestionType::Fact => &["wikipedia", "wikidata", "docs", "local"],
         QuestionType::Error => &["stackexchange", "github", "docs", "hackernews", "local"],
@@ -490,17 +561,32 @@ mod tests {
     #[test]
     fn offline_eval_classification_parity() {
         let expected = [
-            ("What file describes a Maven project and its dependencies?", QuestionType::Fact),
-            ("What is the mutation score in mutation testing?", QuestionType::Definition),
-            ("Which Java version made virtual threads final?", QuestionType::Fact),
+            (
+                "What file describes a Maven project and its dependencies?",
+                QuestionType::Fact,
+            ),
+            (
+                "What is the mutation score in mutation testing?",
+                QuestionType::Definition,
+            ),
+            (
+                "Which Java version made virtual threads final?",
+                QuestionType::Fact,
+            ),
             ("What does Checkstyle check?", QuestionType::Fact),
             ("How do I write a test in JUnit 5?", QuestionType::HowTo),
-            ("What is the successor of FindBugs?", QuestionType::Definition),
+            (
+                "What is the successor of FindBugs?",
+                QuestionType::Definition,
+            ),
         ];
         let questions = eval_file("questions-offline.tsv");
         assert_eq!(questions.len(), 6);
         for (question, qtype) in expected {
-            assert!(questions.contains(&question.to_owned()), "missing eval question: {question}");
+            assert!(
+                questions.contains(&question.to_owned()),
+                "missing eval question: {question}"
+            );
             assert_eq!(analyze(question).qtype, qtype, "wrong type for: {question}");
         }
     }
@@ -508,21 +594,42 @@ mod tests {
     #[test]
     fn wikipedia_eval_classification_parity() {
         let expected = [
-            ("What is the capital of Australia?", QuestionType::Definition),
-            ("Who wrote the novel Pride and Prejudice?", QuestionType::Fact),
-            ("What is the speed of light in a vacuum?", QuestionType::Definition),
+            (
+                "What is the capital of Australia?",
+                QuestionType::Definition,
+            ),
+            (
+                "Who wrote the novel Pride and Prejudice?",
+                QuestionType::Fact,
+            ),
+            (
+                "What is the speed of light in a vacuum?",
+                QuestionType::Definition,
+            ),
             ("When did the Berlin Wall fall?", QuestionType::Fact),
             ("What is mutation testing?", QuestionType::Definition),
-            ("What is the tallest mountain in the world?", QuestionType::Definition),
-            ("Who developed the Java programming language?", QuestionType::Fact),
+            (
+                "What is the tallest mountain in the world?",
+                QuestionType::Definition,
+            ),
+            (
+                "Who developed the Java programming language?",
+                QuestionType::Fact,
+            ),
             ("What does JVM stand for?", QuestionType::Fact),
-            ("Which planet is known as the Red Planet?", QuestionType::Fact),
+            (
+                "Which planet is known as the Red Planet?",
+                QuestionType::Fact,
+            ),
             ("What is photosynthesis?", QuestionType::Definition),
         ];
         let questions = eval_file("questions-wikipedia.tsv");
         assert_eq!(questions.len(), 10);
         for (question, qtype) in expected {
-            assert!(questions.contains(&question.to_owned()), "missing eval question: {question}");
+            assert!(
+                questions.contains(&question.to_owned()),
+                "missing eval question: {question}"
+            );
             assert_eq!(analyze(question).qtype, qtype, "wrong type for: {question}");
         }
     }
@@ -530,15 +637,36 @@ mod tests {
     #[test]
     fn java_precedence_and_new_types() {
         assert_eq!(analyze("Rust vs Go").qtype, QuestionType::Comparison);
-        assert_eq!(analyze("Compare Maven and Gradle").qtype, QuestionType::Comparison);
-        assert_eq!(analyze("Difference between JVM and JDK").qtype, QuestionType::Comparison);
+        assert_eq!(
+            analyze("Compare Maven and Gradle").qtype,
+            QuestionType::Comparison
+        );
+        assert_eq!(
+            analyze("Difference between JVM and JDK").qtype,
+            QuestionType::Comparison
+        );
         assert_eq!(analyze("How to install Maven").qtype, QuestionType::HowTo);
         assert_eq!(analyze("How can I fix pom.xml").qtype, QuestionType::Error);
-        assert_eq!(analyze("How does virtual threads work?").qtype, QuestionType::HowTo);
-        assert_eq!(analyze("Why does the sky look blue?").qtype, QuestionType::Why);
-        assert_eq!(analyze("Define photosynthesis").qtype, QuestionType::Definition);
-        assert_eq!(analyze("What are virtual threads?").qtype, QuestionType::Definition);
-        assert_eq!(analyze("What does JVM stand for?").qtype, QuestionType::Fact);
+        assert_eq!(
+            analyze("How does virtual threads work?").qtype,
+            QuestionType::HowTo
+        );
+        assert_eq!(
+            analyze("Why does the sky look blue?").qtype,
+            QuestionType::Why
+        );
+        assert_eq!(
+            analyze("Define photosynthesis").qtype,
+            QuestionType::Definition
+        );
+        assert_eq!(
+            analyze("What are virtual threads?").qtype,
+            QuestionType::Definition
+        );
+        assert_eq!(
+            analyze("What does JVM stand for?").qtype,
+            QuestionType::Fact
+        );
         assert_eq!(
             analyze("NullPointerException in java.util.List").qtype,
             QuestionType::Error
@@ -547,10 +675,22 @@ mod tests {
             analyze("Build fails with a stack trace").qtype,
             QuestionType::Error
         );
-        assert_eq!(analyze("Cannot resolve symbol @Test").qtype, QuestionType::Error);
-        assert_eq!(analyze("What is the latest Java version?").qtype, QuestionType::Recent);
-        assert_eq!(analyze("Recent changes in Rust").qtype, QuestionType::Recent);
-        assert_eq!(analyze("Current capital of France").qtype, QuestionType::Fact);
+        assert_eq!(
+            analyze("Cannot resolve symbol @Test").qtype,
+            QuestionType::Error
+        );
+        assert_eq!(
+            analyze("What is the latest Java version?").qtype,
+            QuestionType::Recent
+        );
+        assert_eq!(
+            analyze("Recent changes in Rust").qtype,
+            QuestionType::Recent
+        );
+        assert_eq!(
+            analyze("Current capital of France").qtype,
+            QuestionType::Fact
+        );
         assert_eq!(analyze("Releases in 2024").qtype, QuestionType::Recent);
     }
 

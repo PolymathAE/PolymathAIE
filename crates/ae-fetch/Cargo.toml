@@ -10,6 +10,8 @@ description = "Safe HTTP fetch layer with cache, rate limits and SSRF guard"
 workspace = true
 
 [dependencies]
+thiserror.workspace = true
+async-trait.workspace = true
 ae-types = { workspace = true }
 governor = "0.8"
 hex = "0.4"

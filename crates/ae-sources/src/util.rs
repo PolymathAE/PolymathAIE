@@ -2,12 +2,12 @@ use ae_types::SourceError;
 
 /// Builds a [`SourceError`] for an invalid URL.
 pub fn url_error(context: &str, err: impl std::fmt::Display) -> SourceError {
-    SourceError::Message(format!("{context}: {err}"))
+    SourceError::Other(format!("{context}: {err}"))
 }
 
 /// Builds a [`SourceError`] for parse/format issues.
 pub fn parse_error(context: &str, err: impl std::fmt::Display) -> SourceError {
-    SourceError::Message(format!("{context}: {err}"))
+    SourceError::Other(format!("{context}: {err}"))
 }
 
 /// Strips simple HTML tags and converts basic structure to plain text.
@@ -29,7 +29,11 @@ pub fn html_to_text(html: &str) -> String {
             if ch == '>' {
                 in_tag = false;
                 let tag = tag_buf.trim().to_ascii_lowercase();
-                let tag_name = tag.trim_start_matches('/').split_whitespace().next().unwrap_or("");
+                let tag_name = tag
+                    .trim_start_matches('/')
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("");
                 let is_close = tag.starts_with('/');
                 match tag_name {
                     "pre" => {
@@ -59,7 +63,8 @@ pub fn html_to_text(html: &str) -> String {
                         }
                     }
                     "br" | "br/" => out.push('\n'),
-                    "p" | "div" | "li" | "tr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "section" | "article" => {
+                    "p" | "div" | "li" | "tr" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+                    | "section" | "article" => {
                         out.push('\n');
                     }
                     _ => {}
@@ -89,12 +94,36 @@ pub fn html_to_text(html: &str) -> String {
             '&' => {
                 // decode a few common entities
                 let rest = &html[i..];
-                if rest.starts_with("&amp;") { out.push('&'); i += 5; continue; }
-                if rest.starts_with("&lt;") { out.push('<'); i += 4; continue; }
-                if rest.starts_with("&gt;") { out.push('>'); i += 4; continue; }
-                if rest.starts_with("&quot;") { out.push('"'); i += 6; continue; }
-                if rest.starts_with("&#39;") { out.push('\''); i += 5; continue; }
-                if rest.starts_with("&nbsp;") { out.push(' '); i += 6; continue; }
+                if rest.starts_with("&amp;") {
+                    out.push('&');
+                    i += 5;
+                    continue;
+                }
+                if rest.starts_with("&lt;") {
+                    out.push('<');
+                    i += 4;
+                    continue;
+                }
+                if rest.starts_with("&gt;") {
+                    out.push('>');
+                    i += 4;
+                    continue;
+                }
+                if rest.starts_with("&quot;") {
+                    out.push('"');
+                    i += 6;
+                    continue;
+                }
+                if rest.starts_with("&#39;") {
+                    out.push('\'');
+                    i += 5;
+                    continue;
+                }
+                if rest.starts_with("&nbsp;") {
+                    out.push(' ');
+                    i += 6;
+                    continue;
+                }
                 out.push('&');
                 i += ch_len;
             }

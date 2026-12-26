@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use ae_types::{
-    Document, DocMeta, Fetcher, Query, QuestionType, SourceAdapter, SourceError, SourceId,
+    DocMeta, Document, Fetcher, Query, QuestionType, SourceAdapter, SourceError, SourceId,
 };
 use async_trait::async_trait;
 use tracing::warn;
@@ -31,7 +31,7 @@ impl LocalDirAdapter {
 #[async_trait]
 impl SourceAdapter for LocalDirAdapter {
     fn id(&self) -> SourceId {
-        SourceId::new("local")
+        SourceId::from("local")
     }
 
     fn best_for(&self) -> &'static [QuestionType] {
@@ -47,9 +47,20 @@ impl SourceAdapter for LocalDirAdapter {
     }
 
     async fn fetch(&self, _q: &Query, _fx: &dyn Fetcher) -> Result<Vec<Document>, SourceError> {
+        let dir = self.dir.clone();
+        tokio::task::spawn_blocking(move || Self::new(dir).load())
+            .await
+            .map_err(|e| SourceError::Other(e.to_string()))?
+    }
+}
+
+impl LocalDirAdapter {
+    /// Read the corpus on a blocking thread, ignoring links and non-text files.
+    pub fn load(&self) -> Result<Vec<Document>, SourceError> {
         let mut entries: Vec<PathBuf> = Vec::new();
-        let read_dir = std::fs::read_dir(&self.dir)
-            .map_err(|e| SourceError::Message(format!("read local dir {}: {e}", self.dir.display())))?;
+        let read_dir = std::fs::read_dir(&self.dir).map_err(|e| {
+            SourceError::Other(format!("read local dir {}: {e}", self.dir.display()))
+        })?;
         for entry in read_dir {
             let entry = match entry {
                 Ok(e) => e,
@@ -64,7 +75,7 @@ impl SourceAdapter for LocalDirAdapter {
                 .and_then(|s| s.to_str())
                 .map(|s| s.eq_ignore_ascii_case("txt"))
                 .unwrap_or(false);
-            if is_txt {
+            if is_txt && entry.file_type().is_ok_and(|t| t.is_file()) {
                 entries.push(path);
             }
         }
@@ -100,15 +111,16 @@ impl SourceAdapter for LocalDirAdapter {
             };
             docs.push(Document {
                 title: stem,
-                url,
+                url: url.into(),
                 text,
                 source: self.id(),
                 fetched_at: SystemTime::now(),
                 meta: DocMeta {
                     votes: None,
-                    accepted: None,
+                    accepted: false,
                     license: None,
                     lang: None,
+                    ..Default::default()
                 },
             });
         }

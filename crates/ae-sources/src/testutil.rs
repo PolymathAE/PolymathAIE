@@ -1,11 +1,9 @@
 //! Test utilities for adapter tests.
 
-use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use ae_types::{FetchError, FetchRequest, FetchResponse, Fetcher};
 use async_trait::async_trait;
-use url::Url;
 
 /// A fake fetcher that returns fixture bytes when the URL contains a key.
 pub struct FakeFetcher {
@@ -46,7 +44,7 @@ impl Fetcher for FakeFetcher {
                 });
             }
         }
-        Err(FetchError::Message(format!("no fixture for url: {url}")))
+        Err(FetchError::Network(format!("no fixture for url: {url}")))
     }
 }
 
@@ -56,7 +54,7 @@ pub struct NoopFetcher;
 #[async_trait]
 impl Fetcher for NoopFetcher {
     async fn get(&self, req: FetchRequest) -> Result<FetchResponse, FetchError> {
-        Err(FetchError::Message(format!(
+        Err(FetchError::Network(format!(
             "unexpected fetch: {}",
             req.url
         )))
