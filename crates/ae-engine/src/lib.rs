@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
-//! A local snapshot or an explicitly selected Wikipedia source.
+//! Local snapshots and explicitly enabled remote sources.
+pub mod feedback;
 use ae_fetch::{FetchClient, FetchConfig};
 use ae_passages::TextSplitter;
 use ae_reader::ExtractiveReader;
@@ -49,6 +50,7 @@ pub struct ResultSet {
 /// Reusable answer engine. Local mode never constructs an HTTP client.
 #[derive(Clone)]
 pub struct Engine {
+    weights: std::collections::BTreeMap<String, f32>,
     #[cfg(feature = "embed")]
     semantic: Option<ae_embed::MiniLm>,
     mode: &'static str,
@@ -80,6 +82,7 @@ impl Engine {
             Ok(Self {
                 #[cfg(feature = "embed")]
                 semantic: None,
+                weights: Default::default(),
                 mode: "local",
                 local: Some(Arc::new(passages)),
                 client: Arc::default(),
@@ -95,6 +98,7 @@ impl Engine {
         Self {
             #[cfg(feature = "embed")]
             semantic: None,
+            weights: Default::default(),
             mode: "wikipedia",
             local: None,
             client: Arc::default(),
@@ -144,19 +148,9 @@ impl Engine {
         Ok(self
             .client
             .get_or_try_init(|| async {
-                tokio::task::spawn_blocking(|| {
-                    FetchClient::new(FetchConfig {
-                        cache_dir: std::env::var_os("XDG_CACHE_HOME")
-                            .map(PathBuf::from)
-                            .or_else(|| {
-                                std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache"))
-                            })
-                            .map(|p| p.join("polymath")),
-                        ..Default::default()
-                    })
-                })
-                .await?
-                .map_err(Error::from)
+                tokio::task::spawn_blocking(|| FetchClient::new(cache_config()))
+                    .await?
+                    .map_err(Error::from)
             })
             .await?
             .for_question())
@@ -240,7 +234,16 @@ impl Engine {
         let limit = 5;
         #[cfg(feature = "embed")]
         let limit = if self.semantic.is_some() { 50 } else { limit };
+        let weights = self.weights.clone();
         let (q, evidence) = tokio::task::spawn_blocking(move || {
+            let mut passages = passages;
+            if !weights.is_empty() {
+                for p in Arc::make_mut(&mut passages) {
+                    if let Some(weight) = weights.get(&p.source) {
+                        p.prior *= weight;
+                    }
+                }
+            }
             let ranked =
                 HybridRanker.rank(&passages[range.unwrap_or(0..passages.len())], &q, limit);
             (q, ranked)
@@ -293,4 +296,18 @@ impl Engine {
             body: r.body,
         })
     }
+}
+
+fn cache_config() -> FetchConfig {
+    FetchConfig {
+        cache_dir: std::env::var_os("XDG_CACHE_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+            .map(|p| p.join("polymath")),
+        ..Default::default()
+    }
+}
+/// Remove the user's HTTP response cache. Feedback and models are preserved.
+pub async fn clear_cache() -> Result<(), Error> {
+    Ok(ae_fetch::clear_cache(&cache_config()).await?)
 }

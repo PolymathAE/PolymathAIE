@@ -17,6 +17,9 @@ struct Args {
     #[cfg(feature = "embed")]
     #[arg(long, global = true)]
     embeddings: Option<PathBuf>,
+    /// Apply local preferences when ranking results.
+    #[arg(long, global = true)]
+    use_feedback: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -36,6 +39,17 @@ enum Source {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Store a local vote for a named source.
+    Feedback {
+        source: String,
+        #[arg(value_enum)]
+        vote: Vote,
+    },
+    /// Manage cached HTTP responses.
+    Cache {
+        #[command(subcommand)]
+        action: CacheAction,
+    },
     /// Serve the embedded browser interface on loopback.
     Serve {
         #[arg(long, default_value_t = 8787)]
@@ -54,9 +68,41 @@ enum Command {
     },
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum Vote {
+    Up,
+    Down,
+    Reset,
+}
+#[derive(Subcommand)]
+enum CacheAction {
+    Clear,
+}
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
+    match &args.command {
+        Command::Feedback { source, vote } => {
+            let delta = match vote {
+                Vote::Up => 1,
+                Vote::Down => -1,
+                Vote::Reset => 0,
+            };
+            let w = ae_engine::feedback::vote(source.clone(), delta).await?;
+            println!(
+                "{}",
+                serde_json::json!({"source":source,"weight":(f64::from(w)*100.).round()/100.})
+            );
+            return Ok(());
+        }
+        Command::Cache {
+            action: CacheAction::Clear,
+        } => {
+            ae_engine::clear_cache().await?;
+            return Ok(());
+        }
+        _ => {}
+    }
     let engine = match args.sources {
         Source::Local => Engine::local(args.dir).await?,
         s => Engine::remote(s.to_possible_value().unwrap().get_name()).expect("source"),
@@ -67,7 +113,15 @@ async fn main() -> Result<()> {
     } else {
         engine
     };
+    let engine = if args.use_feedback {
+        engine.with_feedback().await?
+    } else {
+        engine
+    };
     match args.command {
+        Command::Feedback { .. } | Command::Cache { .. } => {
+            unreachable!("handled before engine setup")
+        }
         Command::Serve { port } => {
             let listener =
                 tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;

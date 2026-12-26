@@ -74,3 +74,9 @@ cargo test --workspace --all-features
 ```
 
 See the [architecture](ARCHITECTURE-rust.md), [task board](docs/TASKS.md), [agent roadmap](docs/AGENT_LAYER.md), and [.cursor rules](.cursor/rules/). The roadmap includes future work on model-backed readers and domain agents.
+
+## Local preferences and storage
+
+Use `ae feedback github up`, `ae feedback github down` or `ae feedback github reset` to change the weight of one source. Add `--use-feedback` to load a snapshot when starting the CLI or server. Weights range from 0.8 to 1.2. The feedback database stores only aggregate votes by source under `$XDG_DATA_HOME/polymath` (default `~/.local/share/polymath`). No votes are sent to providers.
+
+Stop network clients before running `ae cache clear` to remove the HTTP cache under `$XDG_CACHE_HOME/polymath` (default `~/.cache/polymath`). Feedback and model files are separate. See [CPU embeddings](docs/EMBEDDINGS.md) and [Linux packaging](docs/PACKAGING.md) for optional builds.

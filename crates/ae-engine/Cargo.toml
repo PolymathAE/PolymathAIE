@@ -15,6 +15,7 @@ embed = ["dep:ae-embed", "ae-embed/candle"]
 llm = ["dep:ae-llm"]
 
 [dependencies]
+redb.workspace = true
 thiserror.workspace = true
 ae-types = { workspace = true }
 ae-query = { workspace = true }

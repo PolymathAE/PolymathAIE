@@ -46,7 +46,7 @@ Statuses: `todo` · `in-progress` · `review` · `done` · `blocked`
 | 4B | agent-runtime (shared cache, budgets, audit log) | agent-runtime | 1B | done | work/4b-runtime |
 | 4C | First agent: java-qa + task suite | agents/java-qa | 4A, 4B, 3C | todo | |
 | 4D | Packaging (cargo-dist, musl, installers) | root | 2D | done | work/4d-dist |
-| 4E | Local feedback store + source weights | ae-engine | 2A | todo | |
+| 4E | Local feedback store + source weights | ae-engine | 2A | done | work/4e-feedback |
 | 4F | Legal/ethics pass, `docs/SOURCES.md` | docs/ | 2B | todo | |
 
 ## Phase 5 — More agents (only after gates in `docs/AGENT_LAYER.md` §9)

@@ -52,6 +52,7 @@ dependencies = [
  "ae-sources",
  "ae-types",
  "ae-verify",
+ "redb",
  "serde",
  "serde_json",
  "tempfile",
