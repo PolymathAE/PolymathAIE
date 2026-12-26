@@ -33,4 +33,4 @@ A baseline of 54/56 leaves two additional first-place hits possible in the devel
 
 On the four-CPU cloud machine, both builds retrieved 54/56 correct first passages and 56/56 within five. Both answered 55/56, declined 12/14 unknowns and avoided all 38 exposed canaries. The observed top-one gain is zero. Five independent 50-passage runs after loading the verified bundle took 250, 326, 253, 263 and 271 ms with a cold passage cache. Cached repetitions took 9, 21, 7, 6 and 6 ms. One cold run exceeded 300 ms. This does not establish the laptop target.
 
-Task 2C remains blocked. The task board requires it before the embedded GGUF backend, reader, verifier and model comparison. The first domain agent in turn depends on the verifier. The reserved split has not been evaluated.
+Task 2C was accepted by the fork owner with the improvement target waived. The original measurements stand. The reserved split has not been evaluated.
