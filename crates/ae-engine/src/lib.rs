@@ -96,10 +96,10 @@ impl Engine {
         let passages = if let Some(snapshot) = &self.local {
             snapshot.clone()
         } else {
-            let client = FetchClient::new(FetchConfig {
+            let client = tokio::task::spawn_blocking(|| FetchClient::new(FetchConfig {
                 cache_dir: None,
                 ..Default::default()
-            })?;
+            })).await??;
             let docs = WikipediaAdapter::default().fetch(&q, &client).await?;
             tokio::task::spawn_blocking(move || Arc::new(split(&docs))).await?
         };
