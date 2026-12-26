@@ -22,6 +22,9 @@ pub enum Error {
     /// Requested document was not part of the local snapshot.
     #[error("unknown document")]
     UnknownDocument,
+    /// No online provider returned before the shared deadline.
+    #[error("no online source responded within the deadline")]
+    Unavailable,
     /// Invalid directory.
     #[error("corpus: {0}")]
     Io(#[from] std::io::Error),
@@ -181,7 +184,9 @@ impl Engine {
             }
         }
         let mut batches = std::collections::BTreeMap::new();
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+        // Explicit arXiv reads allow time for a single polite retry. Fan-out stays at three seconds.
+        let budget_ms = if self.mode == "arxiv" { 5800 } else { 3000 };
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(budget_ms);
         while let Ok(Some(job)) = tokio::time::timeout_at(deadline, jobs.join_next()).await {
             match job? {
                 (i, Ok(batch)) => {
@@ -193,11 +198,7 @@ impl Engine {
         }
         jobs.abort_all();
         if batches.is_empty() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::TimedOut,
-                "no source available within deadline",
-            )
-            .into());
+            return Err(Error::Unavailable);
         }
         Ok((ids, batches.into_values().flatten().collect()))
     }

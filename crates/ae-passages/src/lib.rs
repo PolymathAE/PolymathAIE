@@ -149,8 +149,8 @@ fn split_text(d: &Document) -> Vec<Passage> {
     let mut out: Vec<Passage> = Vec::new();
     let mut buf = String::new();
     let mut current_heading: Option<String> = None;
-    // Short notes can be the entire local source. Keep the web fragment filter for remote content.
-    let boundary = if d.source == "local" {
+    // Short notes and entity descriptions can be complete sources.
+    let boundary = if matches!(d.source.as_str(), "local" | "wikidata") {
         1
     } else {
         MIN_BOUNDARY_CHARS

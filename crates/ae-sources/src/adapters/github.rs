@@ -29,7 +29,7 @@ impl SourceAdapter for GithubAdapter {
             .map_err(|e| url_error("github url", e))?;
         {
             let mut qp = url.query_pairs_mut();
-            qp.append_pair("q", &q.search_query);
+            qp.append_pair("q", &format!("{} is:issue", q.search_query));
             qp.append_pair("per_page", "5");
         }
         let resp = fx
@@ -104,6 +104,7 @@ mod tests {
             include_str!("../../fixtures/github_search.json"),
         )]);
         let docs = GithubAdapter.fetch(&q(), &fx).await.unwrap();
+        assert!(fx.calls()[0].contains("is%3Aissue"));
         assert_eq!(docs.len(), 1);
         assert_eq!(docs[0].source.as_str(), "github");
     }

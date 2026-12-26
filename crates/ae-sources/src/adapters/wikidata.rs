@@ -15,11 +15,16 @@ use crate::util::{parse_error, url_error};
 const API: &str = "https://www.wikidata.org/w/api.php";
 
 /// Wikidata source adapter.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct WikidataAdapter {
     limit: usize,
 }
 
+impl Default for WikidataAdapter {
+    fn default() -> Self {
+        Self::new(5)
+    }
+}
 impl WikidataAdapter {
     /// Creates a new adapter with a search limit.
     pub fn new(limit: usize) -> Self {
@@ -91,52 +96,39 @@ impl SourceAdapter for WikidataAdapter {
                 .get("description")
                 .and_then(|x| x.as_str())
                 .unwrap_or("");
-            let concepturi = item
-                .get("concepturi")
-                .and_then(|x| x.as_str())
-                .unwrap_or("");
-            // Fetch entity details for richer text.
-            let entity_url = self.entity_url(id)?;
-            let entity_resp = fx
-                .get(FetchRequest {
-                    url: entity_url.into(),
-                    accept: None,
-                })
+            if !id
+                .strip_prefix('Q')
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+            {
+                continue;
+            }
+            let mut detail = desc.to_string();
+            // Most search hits already carry the complete short description.
+            if detail.is_empty() && docs.is_empty() {
+                let url = self.entity_url(id)?;
+                if let Ok(Ok(response)) = tokio::time::timeout(
+                    std::time::Duration::from_millis(400),
+                    fx.get(FetchRequest {
+                        url: url.into(),
+                        accept: None,
+                    }),
+                )
                 .await
-                .map_err(SourceError::from)?;
-            let ev: Value = serde_json::from_slice(&entity_resp.body)
-                .map_err(|e| parse_error("wikidata entity json", e))?;
-            let entity = ev.get("entities").and_then(|e| e.get(id));
-            let entity_desc = entity
-                .and_then(|e| e.get("descriptions"))
-                .and_then(|d| d.get("en"))
-                .and_then(|l| l.get("value"))
-                .and_then(|v| v.as_str())
-                .unwrap_or(desc);
-            let sitelink = entity
-                .and_then(|e| e.get("sitelinks"))
-                .and_then(|s| s.get("enwiki"))
-                .and_then(|t| t.get("title"))
-                .and_then(|v| v.as_str());
-            let page_url = if let Some(title) = sitelink {
-                let mut u = Url::parse("https://en.wikipedia.org/wiki/")
-                    .map_err(|e| url_error("wikidata wiki url", e))?;
-                u.path_segments_mut()
-                    .map_err(|_| SourceError::Other("bad base".into()))?
-                    .pop_if_empty()
-                    .push(&title.replace(' ', "_"));
-                u
-            } else if !concepturi.is_empty() {
-                Url::parse(concepturi).map_err(|e| url_error("wikidata concept uri", e))?
-            } else {
-                Url::parse(&format!("https://www.wikidata.org/wiki/{id}"))
-                    .map_err(|e| url_error("wikidata id url", e))?
-            };
-            let text = if entity_desc.is_empty() {
-                label.to_string()
-            } else {
-                format!("{label}: {entity_desc}")
-            };
+                {
+                    if let Ok(entity) = serde_json::from_slice::<Value>(&response.body) {
+                        detail = entity["entities"][id]["descriptions"]["en"]["value"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_string();
+                    }
+                }
+            }
+            if detail.trim().is_empty() {
+                continue;
+            }
+            let page_url = Url::parse(&format!("https://www.wikidata.org/wiki/{id}"))
+                .map_err(|e| url_error("wikidata id url", e))?;
+            let text = format!("{label}: {detail}");
             docs.push(Document {
                 title: label.to_string(),
                 url: page_url.into(),
@@ -182,10 +174,13 @@ mod tests {
                 include_str!("../../fixtures/wikidata_entity.json"),
             ),
         ]);
-        let docs = WikidataAdapter::new(1)
+        let docs = WikidataAdapter::default()
             .fetch(&query("Douglas Adams"), &fx)
             .await
             .unwrap();
+        assert_eq!(fx.calls().len(), 1);
+        assert!(fx.calls()[0].contains("limit=5"));
+        assert_eq!(docs[0].url, "https://www.wikidata.org/wiki/Q42");
         assert_eq!(docs.len(), 1);
         assert_eq!(docs[0].source.as_str(), "wikidata");
         assert!(docs[0].text.contains("Douglas Adams"));

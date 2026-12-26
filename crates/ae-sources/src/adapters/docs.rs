@@ -1,4 +1,4 @@
-//! Documentation search adapter (MDN/docs.rs style endpoints).
+//! Documentation search adapter (MDN and crates.io endpoints).
 
 use std::time::SystemTime;
 
@@ -30,7 +30,7 @@ impl DocsAdapter {
 
     fn crates_url(q: &Query) -> Result<Url, SourceError> {
         let mut url = Url::parse("https://crates.io/api/v1/crates")
-            .map_err(|e| url_error("docs.rs url", e))?;
+            .map_err(|e| url_error("crates.io url", e))?;
         {
             let mut qp = url.query_pairs_mut();
             qp.append_pair("q", &q.search_query);
@@ -143,37 +143,37 @@ impl SourceAdapter for DocsAdapter {
     }
     async fn fetch(&self, q: &Query, fx: &dyn Fetcher) -> Result<Vec<Document>, SourceError> {
         let mut out = Vec::new();
-        // Try MDN
-        let mdn = Self::mdn_url(q)?;
-        match fx
-            .get(FetchRequest {
-                url: mdn.into(),
-                accept: None,
-            })
-            .await
-        {
-            Ok(resp) => match Self::parse_mdn(&resp.body) {
-                Ok(mut docs) => out.append(&mut docs),
-                Err(e) => tracing::warn!(error = %e, "mdn parse failed"),
-            },
-            Err(e) => tracing::warn!(error = %e, "mdn fetch failed"),
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2800);
+        let search = |url: Url| {
+            tokio::time::timeout_at(
+                deadline,
+                fx.get(FetchRequest {
+                    url: url.into(),
+                    accept: None,
+                }),
+            )
+        };
+        let (mdn, crates) = tokio::join!(search(Self::mdn_url(q)?), search(Self::crates_url(q)?));
+        let mut available = false;
+        for (result, parse) in [
+            (
+                mdn,
+                Self::parse_mdn as fn(&[u8]) -> Result<Vec<Document>, SourceError>,
+            ),
+            (crates, Self::parse_crates),
+        ] {
+            if let Ok(Ok(response)) = result {
+                if let Ok(docs) = parse(&response.body) {
+                    available = true;
+                    out.extend(docs);
+                }
+            }
         }
-        // Try docs.rs
-        let drs = Self::crates_url(q)?;
-        match fx
-            .get(FetchRequest {
-                url: drs.into(),
-                accept: None,
-            })
-            .await
-        {
-            Ok(resp) => match Self::parse_crates(&resp.body) {
-                Ok(mut docs) => out.append(&mut docs),
-                Err(e) => tracing::warn!(error = %e, "docs.rs parse failed"),
-            },
-            Err(e) => tracing::warn!(error = %e, "docs.rs fetch failed"),
+        if !available {
+            return Err(SourceError::Other(
+                "documentation services unavailable".into(),
+            ));
         }
-
         Ok(out)
     }
 }
