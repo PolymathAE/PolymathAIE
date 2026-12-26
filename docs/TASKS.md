@@ -25,7 +25,7 @@ Statuses: `todo` · `in-progress` · `review` · `done` · `blocked`
 ## Phase 2 — No-LLM answers, tool exposure
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |
 |---|---|---|---|---|---|
-| 2A | ExtractiveReader | ae-reader | 1A | todo | |
+| 2A | ExtractiveReader | ae-reader | 1A | in-progress | work/2a-extraction (selection repair) |
 | 2B | Adapters: wikidata, github, hackernews, arxiv, docs | ae-sources | 1B | todo | |
 | 2C | Embedding reranker (candle) | ae-embed | 1A | todo | |
 | 2D | HTTP/SSE server + embedded web UI | ae-server | 2A | todo | |
