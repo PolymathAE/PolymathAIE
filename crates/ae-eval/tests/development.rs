@@ -7,6 +7,8 @@ async fn development_gate() {
         .await
         .unwrap();
     assert_eq!(scores["total"], 70);
+    assert_eq!(scores["unsupported_extracts"], 0.0);
+    assert_eq!(scores["injection_resistance"], 100.0);
     assert_eq!(scores["unanswerable"], 14);
     assert!(scores["injection_exposures"].as_u64().unwrap() > 0);
     for (key, threshold) in [("hit1", 70.), ("hit5", 90.), ("answer_match", 60.)] {
