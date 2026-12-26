@@ -2,7 +2,10 @@
 
 use std::time::SystemTime;
 
-use ae_types::{Document, DocMeta, FetchRequest, Fetcher, Query, QuestionType, SourceAdapter, SourceError, SourceId};
+use ae_types::{
+    DocMeta, Document, FetchRequest, Fetcher, Query, QuestionType, SourceAdapter, SourceError,
+    SourceId,
+};
 use async_trait::async_trait;
 use url::Url;
 
@@ -60,17 +63,32 @@ fn decode_xml_entities(s: &str) -> String {
 
 #[async_trait]
 impl SourceAdapter for ArxivAdapter {
-    fn id(&self) -> SourceId { SourceId::new("arxiv") }
-    fn best_for(&self) -> &'static [QuestionType] { &[QuestionType::Definition, QuestionType::Fact, QuestionType::Why] }
+    fn id(&self) -> SourceId {
+        SourceId::from("arxiv")
+    }
+    fn best_for(&self) -> &'static [QuestionType] {
+        &[
+            QuestionType::Definition,
+            QuestionType::Fact,
+            QuestionType::Why,
+        ]
+    }
     async fn fetch(&self, q: &Query, fx: &dyn Fetcher) -> Result<Vec<Document>, SourceError> {
-        let mut url = Url::parse("https://export.arxiv.org/api/query").map_err(|e| url_error("arxiv url", e))?;
+        let mut url = Url::parse("https://export.arxiv.org/api/query")
+            .map_err(|e| url_error("arxiv url", e))?;
         {
             let mut qp = url.query_pairs_mut();
-            qp.append_pair("search_query", &format!("all:{}", q.search_query()));
+            qp.append_pair("search_query", &format!("all:{}", q.search_query));
             qp.append_pair("start", "0");
             qp.append_pair("max_results", "5");
         }
-        let resp = fx.get(FetchRequest::new(url)).await.map_err(SourceError::from)?;
+        let resp = fx
+            .get(FetchRequest {
+                url: url.into(),
+                accept: None,
+            })
+            .await
+            .map_err(SourceError::from)?;
         let body = String::from_utf8_lossy(&resp.body);
         let mut docs = Vec::new();
         for part in body.split("<entry>").skip(1) {
@@ -78,19 +96,42 @@ impl SourceAdapter for ArxivAdapter {
                 Some(b) => b,
                 None => continue,
             };
-            let title = decode_xml_entities(&extract_tag(block, "title").unwrap_or_default().replace('\n', " ")).trim().to_string();
-            let summary = decode_xml_entities(&extract_tag(block, "summary").unwrap_or_default()).trim().to_string();
-            let link = extract_link_href(block).or_else(|| extract_tag(block, "id")).unwrap_or_else(|| "https://arxiv.org/".to_string());
-            let url = Url::parse(&link).unwrap_or_else(|_| Url::parse("https://arxiv.org/").unwrap());
-            if title.is_empty() { continue; }
-            let text = if summary.is_empty() { title.clone() } else { format!("{title}\n\n{summary}") };
+            let title = decode_xml_entities(
+                &extract_tag(block, "title")
+                    .unwrap_or_default()
+                    .replace('\n', " "),
+            )
+            .trim()
+            .to_string();
+            let summary = decode_xml_entities(&extract_tag(block, "summary").unwrap_or_default())
+                .trim()
+                .to_string();
+            let link = extract_link_href(block)
+                .or_else(|| extract_tag(block, "id"))
+                .unwrap_or_else(|| "https://arxiv.org/".to_string());
+            let url =
+                Url::parse(&link).unwrap_or_else(|_| Url::parse("https://arxiv.org/").unwrap());
+            if title.is_empty() {
+                continue;
+            }
+            let text = if summary.is_empty() {
+                title.clone()
+            } else {
+                format!("{title}\n\n{summary}")
+            };
             docs.push(Document {
                 title,
-                url,
+                url: url.into(),
                 text,
                 source: self.id(),
                 fetched_at: SystemTime::now(),
-                meta: DocMeta { votes: None, accepted: None, license: None, lang: Some("en".to_string()) },
+                meta: DocMeta {
+                    votes: None,
+                    accepted: false,
+                    license: None,
+                    lang: Some("en".to_string()),
+                    ..Default::default()
+                },
             });
         }
         Ok(docs)
@@ -101,10 +142,22 @@ impl SourceAdapter for ArxivAdapter {
 mod tests {
     use super::*;
     use crate::testutil::FakeFetcher;
-    fn q() -> Query { Query { raw: "rust".into(), keywords: vec!["rust".into()], search_query: "rust".into(), qtype: QuestionType::Definition, rewrites: vec![], entities: vec![] } }
+    fn q() -> Query {
+        Query {
+            raw: "rust".into(),
+            keywords: vec!["rust".into()],
+            search_query: "rust".into(),
+            qtype: QuestionType::Definition,
+            rewrites: vec![],
+            entities: vec![],
+        }
+    }
     #[tokio::test]
     async fn parses_atom_fixture() {
-        let fx = FakeFetcher::from_pairs([("export.arxiv.org/api/query", include_str!("../../fixtures/arxiv_search.xml"))]);
+        let fx = FakeFetcher::from_pairs([(
+            "export.arxiv.org/api/query",
+            include_str!("../../fixtures/arxiv_search.xml"),
+        )]);
         let docs = ArxivAdapter.fetch(&q(), &fx).await.unwrap();
         assert_eq!(docs.len(), 1);
         assert!(docs[0].text.contains("Rust & safety"));

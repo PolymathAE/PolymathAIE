@@ -3,7 +3,7 @@
 use std::time::SystemTime;
 
 use ae_types::{
-    Document, DocMeta, FetchRequest, Fetcher, Query, QuestionType, SourceAdapter, SourceError,
+    DocMeta, Document, FetchRequest, Fetcher, Query, QuestionType, SourceAdapter, SourceError,
     SourceId,
 };
 use async_trait::async_trait;
@@ -42,7 +42,7 @@ impl WikipediaAdapter {
             qp.append_pair("list", "search");
             qp.append_pair("format", "json");
             qp.append_pair("srlimit", &self.hits.to_string());
-            qp.append_pair("srsearch", &q.search_query());
+            qp.append_pair("srsearch", &q.search_query);
         }
         Ok(url)
     }
@@ -67,15 +67,15 @@ impl WikipediaAdapter {
         let replaced = title.replace(' ', "_");
         // Encode path segment safely.
         url.path_segments_mut()
-            .map_err(|_| SourceError::Message("wikipedia base url cannot be a base".into()))?
+            .map_err(|_| SourceError::Other("wikipedia base url cannot be a base".into()))?
             .pop_if_empty()
             .push(&replaced);
         Ok(url)
     }
 
     fn parse_search_titles(body: &[u8]) -> Result<Vec<String>, SourceError> {
-        let v: Value = serde_json::from_slice(body)
-            .map_err(|e| parse_error("wikipedia search json", e))?;
+        let v: Value =
+            serde_json::from_slice(body).map_err(|e| parse_error("wikipedia search json", e))?;
         let search = v
             .get("query")
             .and_then(|q| q.get("search"))
@@ -94,8 +94,8 @@ impl WikipediaAdapter {
     }
 
     fn parse_extract(body: &[u8]) -> Result<Option<(String, String)>, SourceError> {
-        let v: Value = serde_json::from_slice(body)
-            .map_err(|e| parse_error("wikipedia extract json", e))?;
+        let v: Value =
+            serde_json::from_slice(body).map_err(|e| parse_error("wikipedia extract json", e))?;
         let pages = v
             .get("query")
             .and_then(|q| q.get("pages"))
@@ -128,7 +128,10 @@ impl WikipediaAdapter {
     ) -> Result<Option<Document>, SourceError> {
         let url = Self::extract_url(&title)?;
         let resp = fx
-            .get(FetchRequest::new(url.clone()))
+            .get(FetchRequest {
+                url: url.into(),
+                accept: None,
+            })
             .await
             .map_err(SourceError::from)?;
         let Some((resolved_title, text)) = Self::parse_extract(&resp.body)? else {
@@ -137,15 +140,16 @@ impl WikipediaAdapter {
         let page_url = Self::page_url(&resolved_title)?;
         Ok(Some(Document {
             title: resolved_title,
-            url: page_url,
+            url: page_url.into(),
             text,
             source: self.id(),
             fetched_at: SystemTime::now(),
             meta: DocMeta {
                 votes: None,
-                accepted: None,
+                accepted: false,
                 license: Some("CC BY-SA 4.0".to_string()),
                 lang: Some("en".to_string()),
+                ..Default::default()
             },
         }))
     }
@@ -160,7 +164,7 @@ impl Default for WikipediaAdapter {
 #[async_trait]
 impl SourceAdapter for WikipediaAdapter {
     fn id(&self) -> SourceId {
-        SourceId::new("wikipedia")
+        SourceId::from("wikipedia")
     }
 
     fn best_for(&self) -> &'static [QuestionType] {
@@ -175,7 +179,10 @@ impl SourceAdapter for WikipediaAdapter {
     async fn fetch(&self, q: &Query, fx: &dyn Fetcher) -> Result<Vec<Document>, SourceError> {
         let search_url = self.search_url(q)?;
         let resp = fx
-            .get(FetchRequest::new(search_url))
+            .get(FetchRequest {
+                url: search_url.into(),
+                accept: None,
+            })
             .await
             .map_err(SourceError::from)?;
         let titles = Self::parse_search_titles(&resp.body)?;
@@ -242,14 +249,23 @@ mod tests {
         assert!(e.contains("titles=Rust+%28programming+language%29"));
 
         let page = WikipediaAdapter::page_url("Rust (programming language)").unwrap();
-        assert_eq!(page.as_str(), "https://en.wikipedia.org/wiki/Rust_(programming_language)");
+        assert_eq!(
+            page.as_str(),
+            "https://en.wikipedia.org/wiki/Rust_(programming_language)"
+        );
     }
 
     #[tokio::test]
     async fn fetches_and_parses_fixture() {
         let fx = FakeFetcher::from_pairs([
-            ("list=search", include_str!("../../fixtures/wikipedia_search.json")),
-            ("prop=extracts", include_str!("../../fixtures/wikipedia_extracts.json")),
+            (
+                "list=search",
+                include_str!("../../fixtures/wikipedia_search.json"),
+            ),
+            (
+                "prop=extracts",
+                include_str!("../../fixtures/wikipedia_extracts.json"),
+            ),
         ]);
         let adapter = WikipediaAdapter::new(2);
         let docs = adapter.fetch(&query("rust"), &fx).await.unwrap();

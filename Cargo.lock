@@ -70,6 +70,7 @@ name = "ae-fetch"
 version = "0.1.0"
 dependencies = [
  "ae-types",
+ "async-trait",
  "governor",
  "hex",
  "once_cell",
@@ -79,6 +80,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "thiserror",
  "tokio",
  "tracing",
  "url",
@@ -112,6 +114,7 @@ dependencies = [
 name = "ae-passages"
 version = "0.1.0"
 dependencies = [
+ "ae-types",
  "once_cell",
  "regex",
  "scraper",
@@ -145,6 +148,7 @@ dependencies = [
 name = "ae-retrieve"
 version = "0.1.0"
 dependencies = [
+ "ae-types",
  "once_cell",
  "regex",
 ]
@@ -169,8 +173,10 @@ name = "ae-sources"
 version = "0.1.0"
 dependencies = [
  "ae-types",
+ "async-trait",
  "futures",
  "serde_json",
+ "tokio",
  "tracing",
  "url",
 ]

@@ -26,3 +26,5 @@ futures = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 url = "2"
+async-trait.workspace = true
+tokio.workspace = true

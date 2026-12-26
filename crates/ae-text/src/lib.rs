@@ -10,13 +10,13 @@ use std::collections::HashSet;
 /// Stop words removed by [`keywords`], identical to Java's `Text.STOP`.
 pub static STOP: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     HashSet::from([
-        "a", "an", "the", "is", "are", "was", "were", "be", "been", "am", "do", "does", "did", "of",
-        "to", "in", "on", "at", "for", "from", "by", "with", "and", "or", "but", "not", "no", "it",
-        "its", "this", "that", "these", "those", "what", "which", "who", "whom", "whose", "when",
-        "where", "why", "how", "can", "could", "should", "would", "will", "shall", "may", "might",
-        "i", "you", "he", "she", "we", "they", "me", "my", "your", "our", "their", "as", "so",
-        "if", "than", "then", "there", "about", "into", "over", "between", "vs", "versus", "use",
-        "using",
+        "a", "an", "the", "is", "are", "was", "were", "be", "been", "am", "do", "does", "did",
+        "of", "to", "in", "on", "at", "for", "from", "by", "with", "and", "or", "but", "not", "no",
+        "it", "its", "this", "that", "these", "those", "what", "which", "who", "whom", "whose",
+        "when", "where", "why", "how", "can", "could", "should", "would", "will", "shall", "may",
+        "might", "i", "you", "he", "she", "we", "they", "me", "my", "your", "our", "their", "as",
+        "so", "if", "than", "then", "there", "about", "into", "over", "between", "vs", "versus",
+        "use", "using",
     ])
 });
 

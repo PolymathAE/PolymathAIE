@@ -38,14 +38,14 @@ impl Default for SourcesConfig {
 
 fn default_enabled() -> Vec<SourceId> {
     vec![
-        SourceId::new("wikipedia"),
-        SourceId::new("local"),
-        SourceId::new("stackexchange"),
-        SourceId::new("wikidata"),
-        SourceId::new("github"),
-        SourceId::new("hackernews"),
-        SourceId::new("arxiv"),
-        SourceId::new("docs"),
+        SourceId::from("wikipedia"),
+        SourceId::from("local"),
+        SourceId::from("stackexchange"),
+        SourceId::from("wikidata"),
+        SourceId::from("github"),
+        SourceId::from("hackernews"),
+        SourceId::from("arxiv"),
+        SourceId::from("docs"),
     ]
 }
 
@@ -75,7 +75,9 @@ pub fn all_adapters(config: &SourcesConfig) -> Vec<Arc<dyn SourceAdapter>> {
 
     #[cfg(feature = "stackexchange")]
     if is_enabled(config, "stackexchange") {
-        out.push(Arc::new(adapters::stackexchange::StackExchangeAdapter::default()));
+        out.push(Arc::new(
+            adapters::stackexchange::StackExchangeAdapter::default(),
+        ));
     }
 
     #[cfg(feature = "wikidata")]
@@ -107,6 +109,6 @@ pub fn all_adapters(config: &SourcesConfig) -> Vec<Arc<dyn SourceAdapter>> {
 }
 
 pub mod adapters;
-mod util;
 #[cfg(test)]
 mod testutil;
+mod util;

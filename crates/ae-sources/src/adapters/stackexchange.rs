@@ -3,7 +3,7 @@
 use std::time::SystemTime;
 
 use ae_types::{
-    Document, DocMeta, FetchRequest, Fetcher, Query, QuestionType, SourceAdapter, SourceError,
+    DocMeta, Document, FetchRequest, Fetcher, Query, QuestionType, SourceAdapter, SourceError,
     SourceId,
 };
 use async_trait::async_trait;
@@ -33,7 +33,7 @@ impl StackExchangeAdapter {
             let mut qp = url.query_pairs_mut();
             qp.append_pair("order", "desc");
             qp.append_pair("sort", "relevance");
-            qp.append_pair("q", &q.search_query());
+            qp.append_pair("q", &q.search_query);
             qp.append_pair("site", &self.site);
             qp.append_pair("filter", "withbody");
         }
@@ -69,7 +69,7 @@ impl Default for StackExchangeAdapter {
 #[async_trait]
 impl SourceAdapter for StackExchangeAdapter {
     fn id(&self) -> SourceId {
-        SourceId::new("stackexchange")
+        SourceId::from("stackexchange")
     }
 
     fn best_for(&self) -> &'static [QuestionType] {
@@ -79,25 +79,40 @@ impl SourceAdapter for StackExchangeAdapter {
     async fn fetch(&self, q: &Query, fx: &dyn Fetcher) -> Result<Vec<Document>, SourceError> {
         let search_url = self.search_url(q)?;
         let resp = fx
-            .get(FetchRequest::new(search_url))
+            .get(FetchRequest {
+                url: search_url.into(),
+                accept: None,
+            })
             .await
             .map_err(SourceError::from)?;
         let v: Value = serde_json::from_slice(&resp.body)
             .map_err(|e| parse_error("stackexchange search json", e))?;
-        let items = v.get("items").and_then(|i| i.as_array()).cloned().unwrap_or_default();
+        let items = v
+            .get("items")
+            .and_then(|i| i.as_array())
+            .cloned()
+            .unwrap_or_default();
 
         let mut docs = Vec::new();
         let mut ids: Vec<i64> = Vec::new();
-        let mut question_titles: std::collections::HashMap<i64, (String, String)> = std::collections::HashMap::new();
+        let mut question_titles: std::collections::HashMap<i64, (String, String)> =
+            std::collections::HashMap::new();
 
         for item in &items {
             let qid = item.get("question_id").and_then(|x| x.as_i64());
-            let title = item.get("title").and_then(|x| x.as_str()).unwrap_or("Stack Overflow question");
+            let title = item
+                .get("title")
+                .and_then(|x| x.as_str())
+                .unwrap_or("Stack Overflow question");
             let body = item.get("body").and_then(|x| x.as_str()).unwrap_or("");
-            let link = item.get("link").and_then(|x| x.as_str()).unwrap_or("https://stackoverflow.com/");
+            let link = item
+                .get("link")
+                .and_then(|x| x.as_str())
+                .unwrap_or("https://stackoverflow.com/");
             let score = item.get("score").and_then(|x| x.as_i64());
             let accepted = item.get("accepted_answer_id").is_some();
-            let url = Url::parse(link).unwrap_or_else(|_| Url::parse("https://stackoverflow.com/").unwrap());
+            let url = Url::parse(link)
+                .unwrap_or_else(|_| Url::parse("https://stackoverflow.com/").unwrap());
             let text = html_to_text(body);
             if let Some(id) = qid {
                 ids.push(id);
@@ -106,15 +121,16 @@ impl SourceAdapter for StackExchangeAdapter {
             if !text.is_empty() {
                 docs.push(Document {
                     title: title.to_string(),
-                    url,
+                    url: url.into(),
                     text,
                     source: self.id(),
                     fetched_at: SystemTime::now(),
                     meta: DocMeta {
                         votes: score,
-                        accepted: Some(accepted),
+                        accepted,
                         license: Some("CC BY-SA 4.0".to_string()),
                         lang: Some("en".to_string()),
+                        ..Default::default()
                     },
                 });
             }
@@ -127,34 +143,50 @@ impl SourceAdapter for StackExchangeAdapter {
         ids.truncate(10);
         let answers_url = self.answers_url(&ids)?;
         let resp = fx
-            .get(FetchRequest::new(answers_url))
+            .get(FetchRequest {
+                url: answers_url.into(),
+                accept: None,
+            })
             .await
             .map_err(SourceError::from)?;
         let v: Value = serde_json::from_slice(&resp.body)
             .map_err(|e| parse_error("stackexchange answers json", e))?;
-        let items = v.get("items").and_then(|i| i.as_array()).cloned().unwrap_or_default();
+        let items = v
+            .get("items")
+            .and_then(|i| i.as_array())
+            .cloned()
+            .unwrap_or_default();
         for item in items {
             let body = item.get("body").and_then(|x| x.as_str()).unwrap_or("");
             let score = item.get("score").and_then(|x| x.as_i64());
-            let accepted = item.get("is_accepted").and_then(|x| x.as_bool());
+            let accepted = item
+                .get("is_accepted")
+                .and_then(|x| x.as_bool())
+                .unwrap_or_default();
             let qid = item.get("question_id").and_then(|x| x.as_i64());
             let aid = item.get("answer_id").and_then(|x| x.as_i64());
             let (qtitle, qlink) = qid
                 .and_then(|id| question_titles.get(&id).cloned())
-                .unwrap_or_else(|| ("Stack Overflow answer".to_string(), "https://stackoverflow.com/".to_string()));
+                .unwrap_or_else(|| {
+                    (
+                        "Stack Overflow answer".to_string(),
+                        "https://stackoverflow.com/".to_string(),
+                    )
+                });
             let link = if let Some(aid) = aid {
                 format!("{qlink}#{}", aid)
             } else {
                 qlink
             };
-            let url = Url::parse(&link).unwrap_or_else(|_| Url::parse("https://stackoverflow.com/").unwrap());
+            let url = Url::parse(&link)
+                .unwrap_or_else(|_| Url::parse("https://stackoverflow.com/").unwrap());
             let text = html_to_text(body);
             if text.is_empty() {
                 continue;
             }
             docs.push(Document {
                 title: format!("Answer: {qtitle}"),
-                url,
+                url: url.into(),
                 text,
                 source: self.id(),
                 fetched_at: SystemTime::now(),
@@ -163,6 +195,7 @@ impl SourceAdapter for StackExchangeAdapter {
                     accepted,
                     license: Some("CC BY-SA 4.0".to_string()),
                     lang: Some("en".to_string()),
+                    ..Default::default()
                 },
             });
         }
@@ -190,13 +223,22 @@ mod tests {
     #[tokio::test]
     async fn parses_questions_and_answers() {
         let fx = FakeFetcher::from_pairs([
-            ("search/advanced", include_str!("../../fixtures/stackexchange_search.json")),
-            ("/answers", include_str!("../../fixtures/stackexchange_answers.json")),
+            (
+                "search/advanced",
+                include_str!("../../fixtures/stackexchange_search.json"),
+            ),
+            (
+                "/answers",
+                include_str!("../../fixtures/stackexchange_answers.json"),
+            ),
         ]);
         let adapter = StackExchangeAdapter::default();
-        let docs = adapter.fetch(&query("NullPointerException"), &fx).await.unwrap();
+        let docs = adapter
+            .fetch(&query("NullPointerException"), &fx)
+            .await
+            .unwrap();
         assert!(docs.len() >= 2);
-        assert!(docs.iter().any(|d| d.meta.accepted == Some(true)));
+        assert!(docs.iter().any(|d| d.meta.accepted));
         assert!(docs.iter().any(|d| d.text.contains("NullPointerException")));
         assert!(docs.iter().any(|d| d.text.contains("```")));
     }
@@ -205,7 +247,9 @@ mod tests {
     fn builds_search_url() {
         let a = StackExchangeAdapter::default();
         let u = a.search_url(&query("rust borrow checker")).unwrap();
-        assert!(u.as_str().contains("api.stackexchange.com/2.3/search/advanced"));
+        assert!(u
+            .as_str()
+            .contains("api.stackexchange.com/2.3/search/advanced"));
         assert!(u.as_str().contains("site=stackoverflow"));
         assert!(u.as_str().contains("filter=withbody"));
         assert!(u.as_str().contains("q=rust+borrow+checker"));
