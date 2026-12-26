@@ -220,7 +220,17 @@ impl std::fmt::Debug for FetchClient {
 impl FetchClient {
     /// Creates a new fetch client with the given configuration.
     pub fn new(config: FetchConfig) -> Result<Self, FetchError> {
-        let http = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder();
+        // Allow managed networks to supply their trusted roots without disabling TLS verification.
+        if let Some(path) = std::env::var_os("SSL_CERT_FILE") {
+            let pem = std::fs::read(path).map_err(|e| FetchError::Io(e.to_string()))?;
+            let roots = reqwest::Certificate::from_pem_bundle(&pem)
+                .map_err(|e| FetchError::Http(e.to_string()))?;
+            for root in roots {
+                builder = builder.add_root_certificate(root);
+            }
+        }
+        let http = builder
             .timeout(config.timeout)
             .redirect(Policy::none())
             .user_agent(config.user_agent.clone())
