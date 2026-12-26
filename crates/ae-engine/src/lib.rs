@@ -53,6 +53,7 @@ pub struct ResultSet {
 /// Reusable answer engine. Local mode never constructs an HTTP client.
 #[derive(Clone)]
 pub struct Engine {
+    reader: Arc<dyn Reader>,
     weights: std::collections::BTreeMap<String, f32>,
     #[cfg(feature = "embed")]
     semantic: Option<ae_embed::MiniLm>,
@@ -85,6 +86,7 @@ impl Engine {
             Ok(Self {
                 #[cfg(feature = "embed")]
                 semantic: None,
+                reader: Arc::new(ExtractiveReader),
                 weights: Default::default(),
                 mode: "local",
                 local: Some(Arc::new(passages)),
@@ -101,6 +103,7 @@ impl Engine {
         Self {
             #[cfg(feature = "embed")]
             semantic: None,
+            reader: Arc::new(ExtractiveReader),
             weights: Default::default(),
             mode: "wikipedia",
             local: None,
@@ -108,6 +111,14 @@ impl Engine {
             titles: vec![],
             ranges: vec![],
         }
+    }
+
+    /// Opt into a previously downloaded GGUF model. No implicit network use.
+    #[cfg(feature = "llm")]
+    pub async fn with_model(mut self, id: &str) -> Result<Self, ae_types::LlmError> {
+        let model = ae_llm::CpuModel::load(id).await?;
+        self.reader = Arc::new(ae_reader::LlmReader::new(Arc::new(model)));
+        Ok(self)
     }
 
     /// Load the pinned MiniLM bundle before serving queries.
@@ -268,11 +279,12 @@ impl Engine {
         let mut answer = if evidence.is_empty() {
             not_found_answer(vec![], Timings::default())
         } else {
-            ExtractiveReader.read(&q, &evidence, &mut NoopSink).await?
+            self.reader.read(&q, &evidence, &mut NoopSink).await?
         };
         timings
             .stages_ms
             .insert("read".into(), duration_ms(read.elapsed()));
+        timings.stages_ms.append(&mut answer.timings.stages_ms);
         timings.total_ms = duration_ms(start.elapsed());
         answer.timings = timings;
         answer.sources_tried = tried;

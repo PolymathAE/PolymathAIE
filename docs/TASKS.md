@@ -37,7 +37,7 @@ See [validation results](VALIDATION.md) for the 2C accuracy gate. Its measured g
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |
 |---|---|---|---|---|---|
 | 3A | LlmBackend + candle GGUF + model manager | ae-llm | 2C | done | work/3a-gguf |
-| 3B | LlmReader + prompt contract + injection defense | ae-reader | 3A | todo | |
+| 3B | LlmReader + prompt contract + injection defense | ae-reader | 3A | done | work/3b-reader |
 | 3C | Verifier | ae-verify | 3B | todo | |
 | 3D | Model bake-off report | docs/ | 3B | todo | |
 

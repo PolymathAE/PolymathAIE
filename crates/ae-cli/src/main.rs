@@ -17,6 +17,13 @@ struct Args {
     #[cfg(feature = "embed")]
     #[arg(long, global = true)]
     embeddings: Option<PathBuf>,
+    /// Force the extractive reader even when AE_MODEL is set.
+    #[arg(long, global = true)]
+    no_llm: bool,
+    /// Use installed weights (tiny, smol or qwen).
+    #[cfg(feature = "llm")]
+    #[arg(long, global = true)]
+    model: Option<String>,
     /// Apply local preferences when ranking results.
     #[arg(long, global = true)]
     use_feedback: bool,
@@ -156,6 +163,16 @@ async fn main() -> Result<()> {
     #[cfg(feature = "embed")]
     let engine = if let Some(dir) = args.embeddings {
         engine.with_embeddings(dir).await?
+    } else {
+        engine
+    };
+    #[cfg(feature = "llm")]
+    let engine = if let Some(id) = args
+        .model
+        .or_else(|| std::env::var("AE_MODEL").ok())
+        .filter(|_| !args.no_llm)
+    {
+        engine.with_model(&id).await?
     } else {
         engine
     };
