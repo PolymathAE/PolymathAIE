@@ -1,2 +1,115 @@
 #![forbid(unsafe_code)]
-fn main() {}
+use ae_engine::Engine;
+use anyhow::{ensure, Result};
+use clap::{Parser, Subcommand, ValueEnum};
+use std::{path::PathBuf, time::Duration};
+
+#[derive(Parser)]
+#[command(about = "Polymath answer engine")]
+struct Args {
+    #[arg(long, global = true, default_value = "eval/corpus")]
+    dir: PathBuf,
+    #[arg(long, global = true, value_enum, default_value = "local")]
+    sources: Source,
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Source {
+    Local,
+    Wikipedia,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Answer one question with evidence.
+    Ask {
+        question: String,
+        #[arg(long)]
+        show_passages: bool,
+    },
+    /// Run the offline or Wikipedia retrieval benchmark.
+    Eval {
+        #[arg(long)]
+        file: Option<PathBuf>,
+    },
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args = Args::parse();
+    let engine = match args.sources {
+        Source::Local => Engine::local(args.dir).await?,
+        Source::Wikipedia => Engine::wikipedia(),
+    };
+    match args.command {
+        Command::Ask {
+            question,
+            show_passages,
+        } => {
+            ensure!(!question.trim().is_empty(), "empty question");
+            let result = engine.ask(&question).await?;
+            if args.json {
+                println!("{}", serde_json::to_string(&result.answer)?);
+            } else {
+                println!("{}", result.answer.text);
+                for c in &result.answer.citations {
+                    println!("[{}] {} — {}", c.passage_ref, c.title, c.url);
+                }
+            }
+            if show_passages {
+                for p in result.evidence {
+                    eprintln!(
+                        "{:.2} {} — {}",
+                        p.score, p.passage.doc_title, p.passage.text
+                    );
+                }
+            }
+        }
+        Command::Eval { file } => {
+            let live = matches!(args.sources, Source::Wikipedia);
+            let default = file.is_none();
+            let path = file.unwrap_or_else(|| {
+                if live {
+                    "eval/questions-wikipedia.tsv"
+                } else {
+                    "eval/questions-offline.tsv"
+                }
+                .into()
+            });
+            let delay = if live {
+                ensure!(
+                    std::env::var("AE_USER_AGENT").is_ok_and(|s| !s.trim().is_empty()),
+                    "set AE_USER_AGENT for live evaluation"
+                );
+                Duration::from_millis(
+                    std::env::var("EVAL_DELAY_MS")
+                        .unwrap_or_else(|_| "1000".into())
+                        .parse()?,
+                )
+            } else {
+                Duration::ZERO
+            };
+            let data = tokio::fs::read_to_string(path).await?;
+            let r = ae_eval::evaluate(&engine, &data, delay).await?;
+            if args.json {
+                println!("{}", serde_json::to_string(&r)?);
+            } else {
+                println!(
+                    "hit@1 {}/{} · hit@5 {}/{} · answer match {}/{} · {} ms",
+                    r.hit1, r.total, r.hit5, r.total, r.matched, r.total, r.elapsed_ms
+                );
+            }
+            if default {
+                ensure!(
+                    r.hit5 == r.total && (if live { r.hit1 >= 8 } else { r.hit1 == r.total }),
+                    "retrieval parity failed"
+                );
+            }
+        }
+    }
+    Ok(())
+}

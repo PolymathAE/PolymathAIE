@@ -11,7 +11,7 @@ Statuses: `todo` · `in-progress` · `review` · `done` · `blocked`
 | 0B | Full `ae-types` contracts (ARCHITECTURE §5) | ae-types | 0A | todo | |
 | 0C | Port tokenizer/stemmer/QueryAnalyzer/Splitter/BM25/priors from `legacy/java-prototype` | ae-query, ae-passages, ae-retrieve | 0B | in-progress | work/0c-pipeline (contract repair) |
 | 0D | Minimal Fetcher + Wikipedia + local-dir adapters | ae-fetch, ae-sources | 0B | in-progress | work/0d-sources (contract repair) |
-| 0E | Eval crate + CLI `ask`/`eval` — **parity gate** | ae-eval, ae-cli, ae-engine | 0C, 0D | todo | |
+| 0E | Eval crate + CLI `ask`/`eval` — **parity gate** | ae-eval, ae-cli, ae-engine | 0C, 0D | in-progress | work/0e-engine-cli |
 
 ## Phase 1 — Trustworthy retrieval
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |

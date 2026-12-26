@@ -10,6 +10,7 @@ description = "Evaluation datasets, metrics and regression gate"
 workspace = true
 
 [dependencies]
+tokio.workspace = true
 ae-types = { workspace = true }
 ae-engine = { workspace = true }
 serde = { workspace = true }
