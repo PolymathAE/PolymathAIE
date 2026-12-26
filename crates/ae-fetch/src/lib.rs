@@ -26,7 +26,8 @@ use url::Url;
 
 const CACHE_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("CACHE");
 const ROBOTS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("ROBOTS");
-const DEFAULT_USER_AGENT: &str = "ae-fetch/0.1 (+https://github.com/PolymathAE/PolymathAIE)";
+const DEFAULT_USER_AGENT: &str = "ae-fetch/0.1 (+https://github.com/danyalejaz/PolymathAIE)";
+const DEFAULT_CACHE_MAX_BYTES: u64 = 200 * 1024 * 1024;
 const DEFAULT_TIMEOUT_SECS: u64 = 6;
 const DEFAULT_MAX_RETRIES: u32 = 3;
 const DEFAULT_MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -462,6 +463,9 @@ impl FetchClient {
             let mut table = write_txn
                 .open_table(CACHE_TABLE)
                 .map_err(|e| FetchError::Cache(e.to_string()))?;
+            if self.cache_over_limit() {
+                return Ok(());
+            }
             let bytes = serde_json::to_vec(entry).map_err(|e| FetchError::Cache(e.to_string()))?;
             table
                 .insert(key, bytes.as_slice())
@@ -650,6 +654,17 @@ fn open_cache_db(dir: &Path) -> Option<Arc<Database>> {
 
 fn cache_db_path(dir: &Path) -> PathBuf {
     dir.join("fetch-cache.redb")
+}
+
+impl FetchClient {
+    fn cache_over_limit(&self) -> bool {
+        self.config
+            .cache_dir
+            .as_ref()
+            .map(|dir| cache_db_path(dir))
+            .and_then(|p| std::fs::metadata(p).ok())
+            .is_some_and(|m| m.len() > DEFAULT_CACHE_MAX_BYTES)
+    }
 }
 
 fn now_secs() -> u64 {
@@ -941,6 +956,16 @@ impl ae_types::Fetcher for FetchClient {
             content_type: response.content_type,
             body: response.body,
         })
+    }
+}
+
+#[async_trait::async_trait]
+impl ae_types::Fetcher for std::sync::Arc<FetchClient> {
+    async fn get(
+        &self,
+        req: ae_types::FetchRequest,
+    ) -> Result<ae_types::FetchResponse, ae_types::FetchError> {
+        ae_types::Fetcher::get(self.as_ref(), req).await
     }
 }
 

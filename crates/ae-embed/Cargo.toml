@@ -13,3 +13,6 @@ workspace = true
 ae-types = { workspace = true }
 ae-text = { workspace = true }
 async-trait = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }

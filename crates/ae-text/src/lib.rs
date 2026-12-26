@@ -20,8 +20,9 @@ pub static STOP: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     ])
 });
 
-/// Word pattern applied to lowercased input, matching Java's `Text.WORD`.
-pub const WORD: &str = r"[a-z0-9]+(?:[.#+][a-z0-9]+)*";
+/// Word pattern applied to lowercased input, matching Java's `Text.WORD`
+/// and keeping trailing `+`/`#` so `c++` and `c#` stay intact.
+pub const WORD: &str = r"[a-z0-9]+(?:[.#+][a-z0-9]+)*[+#]*";
 
 fn is_digit_or_lower(b: u8) -> bool {
     b.is_ascii_lowercase() || b.is_ascii_digit()
@@ -31,9 +32,13 @@ fn is_separator(b: u8) -> bool {
     b == b'.' || b == b'#' || b == b'+'
 }
 
+fn is_trailing_marker(b: u8) -> bool {
+    b == b'#' || b == b'+'
+}
+
 /// Lowercased words matching [`WORD`] with stop words removed.
 ///
-/// Code-like tokens such as `pom.xml`, `C++`, `java.util.List`, and
+/// Code-like tokens such as `pom.xml`, `C++`, `C#`, `java.util.List`, and
 /// `NullPointerException` are preserved intact.
 pub fn keywords(s: &str) -> Vec<String> {
     let lower = s.to_lowercase();
@@ -42,11 +47,17 @@ pub fn keywords(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < len {
-        if !is_digit_or_lower(bytes[i]) {
+        let at_prefix = bytes[i] == b'@'
+            && i + 1 < len
+            && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'_');
+        if !is_digit_or_lower(bytes[i]) && !at_prefix {
             i += 1;
             continue;
         }
         let start = i;
+        if at_prefix {
+            i += 1;
+        }
         while i < len && is_digit_or_lower(bytes[i]) {
             i += 1;
         }
@@ -59,6 +70,9 @@ pub fn keywords(s: &str) -> Vec<String> {
             } else {
                 break;
             }
+        }
+        while i < len && is_trailing_marker(bytes[i]) {
+            i += 1;
         }
         let word = &lower[start..i];
         if !STOP.contains(word) {
@@ -120,14 +134,14 @@ mod tests {
     #[test]
     fn preserves_code_tokens() {
         assert_eq!(keywords("pom.xml"), ["pom.xml"]);
-        assert_eq!(keywords("C++"), ["c"]);
+        assert_eq!(keywords("C++"), ["c++"]);
         assert_eq!(keywords("java.util.List"), ["java.util.list"]);
         assert_eq!(keywords("NullPointerException"), ["nullpointerexception"]);
-        assert_eq!(keywords("@Test"), ["test"]);
-        assert_eq!(keywords("C# vs F#"), ["c", "f"]);
+        assert_eq!(keywords("@Test"), ["@test"]);
+        assert_eq!(keywords("C# vs F#"), ["c#", "f#"]);
         assert_eq!(
             keywords("How do I fix @Test in pom.xml with java.util.List and C++?"),
-            ["fix", "test", "pom.xml", "java.util.list", "c"]
+            ["fix", "@test", "pom.xml", "java.util.list", "c++"]
         );
     }
 

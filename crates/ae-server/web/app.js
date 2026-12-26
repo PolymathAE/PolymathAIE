@@ -108,7 +108,7 @@ $("scope").onclick = $("library").onclick = () => {
       "Library unavailable",
       "Check that the engine is running and reload this page.",
     );
-  if (library.source === "wikipedia")
+  if (library.source !== "local")
     return panel(
       "Wikipedia",
       "This server sends search terms to Wikipedia. Restart without --sources wikipedia to use local documents.",
@@ -274,20 +274,23 @@ async function connect() {
   $("submit").disabled = false;
 }
 function updateSource() {
-  const remote = library.source === "wikipedia";
+  const remote = library.source !== "local";
   const n = library.titles.length;
   $("source").textContent = remote
-    ? "Wikipedia"
+    ? library.source === "wikipedia"
+      ? "Wikipedia"
+      : "Remote sources"
     : scope !== null
       ? library.titles[scope] + ".txt"
       : "Local library · " + n + (n === 1 ? " file" : " files");
   $("privacy").textContent = remote
-    ? "Search terms are sent to Wikipedia"
+    ? "Search terms are sent to the selected sources"
     : "Local mode · Your questions stay on this device";
   if (remote) {
     $("privacy").previousElementSibling.replaceWith(icon("globe"));
-    $("intro").querySelector("h1").textContent = "Ask Wikipedia";
-    $("tagline").textContent = "Find answers with citations from Wikipedia.";
+    $("intro").querySelector("h1").textContent =
+      library.source === "wikipedia" ? "Ask Wikipedia" : "Ask remote sources";
+    $("tagline").textContent = "Find answers with citations from the selected sources.";
     suggestions = [
       "What is photosynthesis?",
       "Who wrote Pride and Prejudice?",

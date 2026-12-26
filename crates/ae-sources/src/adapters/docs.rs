@@ -187,25 +187,6 @@ impl SourceAdapter for DocsAdapter {
             },
             Err(e) => tracing::warn!(error = %e, "docs.rs fetch failed"),
         }
-        // Fallback to a static MDN/docs.oracle link if nothing
-        if out.is_empty() {
-            let url = Url::parse("https://developer.mozilla.org/")
-                .map_err(|e| url_error("mdn fallback", e))?;
-            out.push(Document {
-                title: "MDN Web Docs".to_string(),
-                url: url.into(),
-                text: "MDN Web Docs provides documentation for web technologies.".to_string(),
-                source: self.id(),
-                fetched_at: SystemTime::now(),
-                meta: DocMeta {
-                    votes: None,
-                    accepted: false,
-                    license: Some("CC-BY-SA 2.5".to_string()),
-                    lang: Some("en".to_string()),
-                    ..Default::default()
-                },
-            });
-        }
         Ok(out)
     }
 }

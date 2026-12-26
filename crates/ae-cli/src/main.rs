@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 use ae_engine::Engine;
 use anyhow::{ensure, Result};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand};
 use std::{path::PathBuf, time::Duration};
 
 #[derive(Parser)]
@@ -9,18 +9,12 @@ use std::{path::PathBuf, time::Duration};
 struct Args {
     #[arg(long, global = true, default_value = "eval/corpus")]
     dir: PathBuf,
-    #[arg(long, global = true, value_enum, default_value = "local")]
-    sources: Source,
+    #[arg(long, global = true, default_value = "local")]
+    sources: String,
     #[arg(long, global = true)]
     json: bool,
     #[command(subcommand)]
     command: Command,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum Source {
-    Local,
-    Wikipedia,
 }
 
 #[derive(Subcommand)]
@@ -36,20 +30,50 @@ enum Command {
         #[arg(long)]
         show_passages: bool,
     },
-    /// Run the offline or Wikipedia retrieval benchmark.
+    /// Run the offline or live retrieval benchmark.
     Eval {
         #[arg(long)]
         file: Option<PathBuf>,
     },
+    /// Serve MCP JSON-RPC on stdin/stdout.
+    Mcp,
+    /// Clear the fetch cache when `XDG_CACHE_HOME` is set.
+    CacheClear,
+}
+
+fn parse_sources(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+async fn build_engine(sources: &str, dir: PathBuf) -> Result<Engine> {
+    let ids = parse_sources(sources);
+    ensure!(!ids.is_empty(), "no sources selected");
+    if ids.as_slice() == ["local"] {
+        return Ok(Engine::local(dir).await?);
+    }
+    if ids.as_slice() == ["wikipedia"] {
+        return Ok(Engine::wikipedia());
+    }
+    let local_dir = if ids.iter().any(|s| s == "local") {
+        Some(dir)
+    } else {
+        None
+    };
+    Ok(Engine::remote(ids, local_dir))
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
-    let engine = match args.sources {
-        Source::Local => Engine::local(args.dir).await?,
-        Source::Wikipedia => Engine::wikipedia(),
-    };
+    if matches!(args.command, Command::CacheClear) {
+        let cfg = ae_fetch::FetchConfig::default();
+        ae_fetch::clear_cache(&cfg).await?;
+        return Ok(());
+    }
+    let engine = build_engine(&args.sources, args.dir).await?;
     match args.command {
         Command::Serve { port } => {
             let listener =
@@ -81,7 +105,7 @@ async fn main() -> Result<()> {
             }
         }
         Command::Eval { file } => {
-            let live = matches!(args.sources, Source::Wikipedia);
+            let live = parse_sources(&args.sources).iter().any(|s| s != "local");
             let default = file.is_none();
             let path = file.unwrap_or_else(|| {
                 if live {
@@ -110,17 +134,39 @@ async fn main() -> Result<()> {
                 println!("{}", serde_json::to_string(&r)?);
             } else {
                 println!(
-                    "hit@1 {}/{} · hit@5 {}/{} · answer match {}/{} · {} ms",
-                    r.hit1, r.total, r.hit5, r.total, r.matched, r.total, r.elapsed_ms
+                    "hit@1 {}/{} · hit@5 {}/{} · answer match {}/{} · not-found {}/{} · {} ms",
+                    r.hit1,
+                    r.answerable,
+                    r.hit5,
+                    r.answerable,
+                    r.matched,
+                    r.answerable,
+                    r.not_found_ok,
+                    r.unanswerable,
+                    r.elapsed_ms
                 );
             }
             if default {
-                ensure!(
-                    r.hit5 == r.total && (if live { r.hit1 >= 8 } else { r.hit1 == r.total }),
-                    "retrieval parity failed"
-                );
+                if live {
+                    ensure!(
+                        r.hit5 == r.answerable && r.hit1 >= 8,
+                        "retrieval parity failed"
+                    );
+                } else {
+                    ensure!(
+                        r.hit5 == r.answerable
+                            && r.hit1 == r.answerable
+                            && r.matched == r.answerable
+                            && r.not_found_ok == r.unanswerable,
+                        "retrieval parity failed"
+                    );
+                }
             }
         }
+        Command::Mcp => {
+            ae_mcp::serve_stdio(engine).await?;
+        }
+        Command::CacheClear => {}
     }
     Ok(())
 }

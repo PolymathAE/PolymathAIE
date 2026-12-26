@@ -14,6 +14,8 @@ version = "0.1.0"
 dependencies = [
  "ae-engine",
  "ae-eval",
+ "ae-fetch",
+ "ae-mcp",
  "ae-server",
  "anyhow",
  "clap",
@@ -28,6 +30,7 @@ dependencies = [
  "ae-text",
  "ae-types",
  "async-trait",
+ "tokio",
 ]
 
 [[package]]

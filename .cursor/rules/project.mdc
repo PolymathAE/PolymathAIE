@@ -3,6 +3,7 @@ description: Core project rules for the Answer Engine (always apply)
 alwaysApply: true
 ---
 - Read `AGENTS.md`, `ARCHITECTURE.md` and `docs/TASKS.md` before starting. Work on exactly one task ID; claim it in `docs/TASKS.md`.
+- The repository owner and contributor for ongoing work is danyalejaz.
 - Pure Rust only. Never add openssl, ort, llama.cpp bindings, bundled SQLite or anything needing Python/system libs. Check `deny.toml`; record new deps in `docs/DEPENDENCIES.md`.
 - Edit only the crate(s) your task names. Changes to `ae-types` need an ADR in `docs/adr/` first.
 - Adapters reach the network only through the `Fetcher` trait.
