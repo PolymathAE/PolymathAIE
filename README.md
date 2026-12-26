@@ -2,6 +2,14 @@
 
 A Rust answer engine for small local text libraries and optional Wikipedia searches. It ranks passages with BM25 and extracts text from the evidence. No model, API key, or frontend build is required.
 
+## Interface preview
+
+![Polymath home screen with a question box, local library selector, and suggested questions](docs/screenshots/desktop.png)
+
+| Answer with the source expanded | Mobile dark mode |
+| --- | --- |
+| <img src="docs/screenshots/answer.png" alt="Answer about Java virtual threads with the supporting passage visible" width="640"> | <img src="docs/screenshots/dark.png" alt="Polymath home screen in dark mode on a phone" width="196"> |
+
 ## Start the interface
 
 Install [stable Rust](https://rustup.rs/) and run this command from the repository root.
