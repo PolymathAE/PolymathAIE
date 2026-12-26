@@ -17,7 +17,7 @@ Statuses: `todo` · `in-progress` · `review` · `done` · `blocked`
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |
 |---|---|---|---|---|---|
 | 1A | Benchmark v1 (100+ q, ≥15% unanswerable, injection fixtures, held-out split) | eval/, ae-eval | 0E | done | work/1a-benchmark |
-| 1B | Fetch layer: redb cache, governor limiter, robots, SSRF guard, budgets | ae-fetch | 0D | done | work/1b-fetch |
+| 1B | Fetch layer: redb cache, governor limiter, robots, SSRF guard, budgets | ae-fetch | 0D | done | work/1b-policies |
 | 1C | Stack Exchange adapter | ae-sources | 1B | done | work/1c-stack |
 | 1D | Router + rewrites + entities | ae-query | 0C | done | work/1d-router |
 | 1E | Speed: top-3 first, lazy fetch | ae-engine, ae-fetch | 1B | done | work/1e-batched |

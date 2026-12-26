@@ -38,7 +38,6 @@ const DEFAULT_RPS_PER_HOST: u32 = 2;
 const DEFAULT_CACHE_TTL_SECS: u64 = 24 * 60 * 60;
 const DEFAULT_ROBOTS_TTL_SECS: u64 = 24 * 60 * 60;
 const MAX_REDIRECTS: usize = 5;
-const MAX_RETRY_AFTER: Duration = Duration::from_secs(5);
 
 /// Configuration for [`FetchClient`].
 #[derive(Debug, Clone)]
@@ -208,6 +207,7 @@ pub struct FetchClient {
     http: reqwest::Client,
     budget_used: AtomicUsize,
     minute: Arc<Mutex<std::collections::VecDeque<std::time::Instant>>>,
+    cooldown: Arc<Mutex<HashMap<String, tokio::time::Instant>>>,
     slots: Arc<Mutex<HashMap<String, Arc<Semaphore>>>>,
     host_limiters: Arc<Mutex<HashMap<String, Arc<HostLimiter>>>>,
     cache_db: Option<Arc<Database>>,
@@ -295,6 +295,7 @@ impl FetchClient {
             budget_used: AtomicUsize::new(0),
             minute: Arc::default(),
             slots: Arc::default(),
+            cooldown: Arc::default(),
             host_limiters: Arc::default(),
             cache_db,
         }
@@ -309,6 +310,7 @@ impl FetchClient {
             budget_used: AtomicUsize::new(0),
             minute: self.minute.clone(),
             slots: self.slots.clone(),
+            cooldown: self.cooldown.clone(),
             host_limiters: self.host_limiters.clone(),
             cache_db: self.cache_db.clone(),
         }
@@ -420,6 +422,16 @@ impl FetchClient {
             }
 
             let body = read_body_limited(response, self.config.max_bytes).await?;
+            if host == "api.stackexchange.com" {
+                if let Ok(data) = serde_json::from_slice::<serde_json::Value>(&body) {
+                    if let Some(n) = data["backoff"].as_u64() {
+                        self.defer(&host, Duration::from_secs(n));
+                    }
+                    if data["quota_remaining"].as_u64() == Some(0) {
+                        self.defer(&host, Duration::from_secs(86400));
+                    }
+                }
+            }
             if !status.is_success() {
                 return Err(FetchError::HttpStatus {
                     status: status.as_u16(),
@@ -456,7 +468,15 @@ impl FetchClient {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .entry(host.into())
-            .or_insert_with(|| Arc::new(Semaphore::new(3)))
+            .or_insert_with(|| {
+                Arc::new(Semaphore::new(
+                    if matches!(host, "export.arxiv.org" | "api.stackexchange.com") {
+                        1
+                    } else {
+                        3
+                    },
+                ))
+            })
             .clone();
         slots
             .acquire_owned()
@@ -491,9 +511,34 @@ impl FetchClient {
         }
     }
 
+    fn defer(&self, host: &str, delay: Duration) {
+        let now = tokio::time::Instant::now();
+        let until = now
+            .checked_add(delay)
+            .unwrap_or(now + Duration::from_secs(365 * 86400));
+        let mut cooldown = self.cooldown.lock().unwrap_or_else(|e| e.into_inner());
+        cooldown.retain(|_, v| *v > now);
+        cooldown
+            .entry(host.into())
+            .and_modify(|v| *v = (*v).max(until))
+            .or_insert(until);
+    }
+
     async fn wait_for_host_slot(&self, host: &str) {
         let limiter = self.host_limiter(host);
-        limiter.until_key_ready(&host.to_string()).await;
+        loop {
+            limiter.until_key_ready(&host.to_string()).await;
+            let until = self
+                .cooldown
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(host)
+                .copied();
+            match until {
+                Some(t) if t > tokio::time::Instant::now() => tokio::time::sleep_until(t).await,
+                _ => return,
+            }
+        }
     }
 
     fn host_limiter(&self, host: &str) -> Arc<HostLimiter> {
@@ -506,7 +551,15 @@ impl FetchClient {
         }
         let rps = NonZeroU32::new(self.config.requests_per_second_per_host.max(1))
             .unwrap_or(NonZeroU32::MIN);
-        let quota = Quota::per_second(rps);
+        let quota = match host {
+            "export.arxiv.org" => Quota::with_period(Duration::from_secs(3)),
+            "api.github.com" => Quota::with_period(Duration::from_secs(6)),
+            "crates.io" | "developer.mozilla.org" | "hn.algolia.com" => {
+                Quota::with_period(Duration::from_secs(1))
+            }
+            _ => None,
+        }
+        .unwrap_or_else(|| Quota::per_second(rps));
         let limiter = Arc::new(RateLimiter::dashmap(quota));
         guard.insert(host.to_string(), Arc::clone(&limiter));
         limiter
@@ -537,10 +590,13 @@ impl FetchClient {
             let status = resp.status();
             let retryable = status == StatusCode::TOO_MANY_REQUESTS
                 || status == StatusCode::SERVICE_UNAVAILABLE;
-            if retryable && attempt < self.config.max_retries {
+            if retryable {
                 let delay = retry_delay(attempt, resp.headers().get(RETRY_AFTER));
+                self.defer(host, delay);
+                if attempt >= self.config.max_retries || delay >= self.config.timeout {
+                    return Ok(resp);
+                }
                 attempt += 1;
-                // Drain body before retrying to allow connection reuse.
                 drop(resp);
                 tokio::time::sleep(delay).await;
                 continue;
@@ -631,11 +687,8 @@ impl FetchClient {
     }
 
     async fn ensure_robots_allowed(&self, url: &Url) -> Result<(), FetchError> {
-        let host = url
-            .host_str()
-            .ok_or(FetchError::InvalidHost)?
-            .to_ascii_lowercase();
         let robots_url = format!("{}://{}/robots.txt", url.scheme(), host_port(url));
+        let host = format!("{robots_url}\n{}", self.config.user_agent);
         let entry = if let Some(cached) = self.robots_cache_get(&host)? {
             if !is_expired(
                 cached.fetched_at_secs,
@@ -652,8 +705,8 @@ impl FetchClient {
         if entry.allow_all {
             return Ok(());
         }
-        let path = url.path().to_string();
-        if robots_allows(&entry.rules, &path) {
+        let path = &url[url::Position::BeforePath..url::Position::AfterQuery];
+        if robots_allows(&entry.rules, path) {
             Ok(())
         } else {
             Err(FetchError::RobotsDisallowed(url.to_string()))
@@ -667,14 +720,14 @@ impl FetchClient {
     ) -> Result<RobotsEntry, FetchError> {
         let entry = match self.fetch_robots(robots_url).await {
             Ok(e) => e,
-            Err(err) => {
-                warn!(host = host, error = %err, "robots.txt fetch failed; allowing");
-                RobotsEntry {
-                    rules: Vec::new(),
-                    fetched_at_secs: now_secs(),
-                    allow_all: true,
-                }
-            }
+            Err(FetchError::HttpStatus {
+                status: 404 | 410, ..
+            }) => RobotsEntry {
+                rules: vec![],
+                fetched_at_secs: now_secs(),
+                allow_all: true,
+            },
+            Err(e) => return Err(e),
         };
         let _ = self.robots_cache_put(host, &entry);
         Ok(entry)
@@ -682,7 +735,6 @@ impl FetchClient {
 
     async fn fetch_robots(&self, robots_url: &str) -> Result<RobotsEntry, FetchError> {
         let mut url = parse_and_validate_url(robots_url, self.config.allow_private_hosts).await?;
-        validate_url(&url, self.config.allow_private_hosts).await?;
         let mut redirects = 0usize;
         loop {
             let host = url
@@ -724,7 +776,7 @@ impl FetchClient {
             }
             let body = read_body_limited(resp, self.config.max_bytes.min(256 * 1024)).await?;
             let text = String::from_utf8_lossy(&body);
-            let rules = parse_robots(&text);
+            let rules = parse_robots(&text, &self.config.user_agent);
             return Ok(RobotsEntry {
                 rules,
                 fetched_at_secs: now_secs(),
@@ -949,7 +1001,10 @@ fn is_redirect(status: StatusCode) -> bool {
 fn retry_delay(attempt: u32, retry_after: Option<&reqwest::header::HeaderValue>) -> Duration {
     if let Some(value) = retry_after.and_then(|v| v.to_str().ok()) {
         if let Ok(secs) = value.trim().parse::<u64>() {
-            return Duration::from_secs(secs).min(MAX_RETRY_AFTER);
+            return Duration::from_secs(secs);
+        }
+        if let Ok(date) = httpdate::parse_http_date(value) {
+            return date.duration_since(SystemTime::now()).unwrap_or_default();
         }
     }
     let shift = attempt.min(16);
@@ -1015,61 +1070,81 @@ fn host_port(url: &Url) -> String {
     }
 }
 
-fn parse_robots(text: &str) -> Vec<RobotsRule> {
-    let mut rules = Vec::new();
-    let mut active = false;
-    let mut seen_agent = false;
+fn parse_robots(text: &str, user_agent: &str) -> Vec<RobotsRule> {
+    let agent = user_agent.split(['/', ' ']).next().unwrap_or_default();
+    let (mut specific, mut wildcard, mut has_rules, mut matched) = (false, false, false, false);
+    let (mut targeted, mut all) = (Vec::new(), Vec::new());
     for line in text.lines() {
-        let line = line.split('#').next().unwrap_or("").trim();
-        if line.is_empty() {
+        let Some((key, value)) = line.split('#').next().unwrap_or_default().split_once(':') else {
             continue;
-        }
-        let mut parts = line.splitn(2, ':');
-        let key = parts.next().unwrap_or("").trim().to_ascii_lowercase();
-        let value = parts.next().unwrap_or("").trim().to_string();
+        };
+        let key = key.trim().to_ascii_lowercase();
+        let value = value.trim();
         match key.as_str() {
             "user-agent" => {
-                if seen_agent && !active {
-                    // Another group after a non-matching group; ignore.
+                if has_rules {
+                    specific = false;
+                    wildcard = false;
+                    has_rules = false;
                 }
-                if seen_agent && active && !value.eq_ignore_ascii_case("*") {
-                    // Leaving our group.
-                    active = false;
-                }
-                if value == "*" {
-                    active = true;
-                    seen_agent = true;
-                } else if !seen_agent {
-                    seen_agent = false;
-                }
+                specific |= !value.is_empty() && value.eq_ignore_ascii_case(agent);
+                wildcard |= value == "*";
+                matched |= specific;
             }
-            "allow" if active => {
-                if !value.is_empty() {
-                    rules.push(RobotsRule {
-                        allow: true,
-                        path: value,
-                    });
+            "allow" | "disallow" => {
+                has_rules = true;
+                if value.is_empty() {
+                    continue;
                 }
-            }
-            "disallow" if active => {
-                // Empty disallow means allow all.
-                if !value.is_empty() {
-                    rules.push(RobotsRule {
-                        allow: false,
-                        path: value,
-                    });
+                let r = RobotsRule {
+                    allow: key == "allow",
+                    path: value.into(),
+                };
+                if specific {
+                    targeted.push(r);
+                } else if wildcard {
+                    all.push(r);
                 }
             }
             _ => {}
         }
     }
-    rules
+    if matched {
+        targeted
+    } else {
+        all
+    }
 }
 
+fn path_matches(pattern: &str, path: &str) -> bool {
+    let exact = pattern.ends_with('$');
+    let pattern = pattern.strip_suffix('$').unwrap_or(pattern);
+    let Some((prefix, tail)) = pattern.split_once('*') else {
+        return if exact {
+            path == pattern
+        } else {
+            path.starts_with(pattern)
+        };
+    };
+    let Some(mut remaining) = path.strip_prefix(prefix) else {
+        return false;
+    };
+    let mut parts = tail.split('*').peekable();
+    while let Some(s) = parts.next() {
+        if exact && parts.peek().is_none() {
+            return remaining.ends_with(s);
+        }
+        let Some((_, after)) = remaining.split_once(s) else {
+            return false;
+        };
+        remaining = after;
+    }
+    true
+}
 fn robots_allows(rules: &[RobotsRule], path: &str) -> bool {
     let mut best: Option<&RobotsRule> = None;
     for rule in rules {
-        if path.starts_with(&rule.path) {
+        if path_matches(&rule.path, path) {
             let replace = match best {
                 None => true,
                 Some(cur) => {
@@ -1407,5 +1482,43 @@ mod tests {
                 Err(FetchError::PrivateHost(_))
             ));
         }
+    }
+
+    #[tokio::test]
+    async fn provider_limits_cross_question_boundaries() {
+        let c = FetchClient::new(test_config("", None)).unwrap();
+        let q = c.for_question();
+        let host = "export.arxiv.org";
+        let _one = c.permit(host).await.unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(10), q.permit(host))
+                .await
+                .is_err()
+        );
+        c.wait_for_host_slot(host).await;
+        assert!(
+            tokio::time::timeout(Duration::from_millis(20), q.wait_for_host_slot(host))
+                .await
+                .is_err()
+        );
+        c.defer("example.org", Duration::from_secs(90));
+        assert!(tokio::time::timeout(
+            Duration::from_millis(20),
+            q.wait_for_host_slot("example.org")
+        )
+        .await
+        .is_err());
+        assert_eq!(
+            retry_delay(0, Some(&"120".parse().unwrap())),
+            Duration::from_secs(120)
+        );
+    }
+    #[test]
+    fn robots_groups_and_wildcards() {
+        let rules=parse_robots("User-Agent: *\nDisallow: /\nUser-agent: Agent\nDisallow: /*.pdf$\nAllow: /public/test.pdf","Agent/0.1");
+        assert!(robots_allows(&rules, "/abc"));
+        assert!(!robots_allows(&rules, "/foo/private.pdf"));
+        assert!(robots_allows(&rules, "/public/test.pdf"));
+        assert!(robots_allows(&rules, "/test.pdf/help"));
     }
 }
