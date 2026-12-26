@@ -12,7 +12,7 @@ workspace = true
 [features]
 default = []
 embed = ["dep:ae-embed", "ae-embed/candle"]
-llm = ["dep:ae-llm"]
+llm = ["dep:ae-llm","ae-llm/candle"]
 
 [dependencies]
 redb.workspace = true

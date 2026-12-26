@@ -102,10 +102,17 @@ dependencies = [
 name = "ae-llm"
 version = "0.1.0"
 dependencies = [
+ "ae-fetch",
  "ae-types",
  "async-trait",
- "reqwest",
+ "candle-core",
+ "candle-transformers",
+ "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
+ "tokenizers",
+ "tokio",
  "tracing",
 ]
 

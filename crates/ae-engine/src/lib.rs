@@ -312,3 +312,9 @@ fn cache_config() -> FetchConfig {
 pub async fn clear_cache() -> Result<(), Error> {
     Ok(ae_fetch::clear_cache(&cache_config()).await?)
 }
+
+/// Explicit GGUF bundle management for client applications.
+#[cfg(feature = "llm")]
+pub mod models {
+    pub use ae_llm::{catalog, lookup};
+}

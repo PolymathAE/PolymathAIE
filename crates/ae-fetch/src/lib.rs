@@ -1193,6 +1193,74 @@ impl ae_types::Fetcher for FetchClient {
     }
 }
 
+/// Stream a pinned model file to a temporary destination. This separate path
+/// never caches weights, accepts arbitrary web pages, or exposes signed URLs.
+pub async fn model_file(raw: &str, size: u64, out: &mut tokio::fs::File) -> Result<(), FetchError> {
+    use tokio::io::AsyncWriteExt;
+    if size > 2_000_000_000 {
+        return Err(FetchError::TooLarge(2_000_000_000));
+    }
+    let timeout = Duration::from_secs(1800);
+    let client = FetchClient::new(FetchConfig {
+        cache_dir: None,
+        timeout,
+        ..FetchConfig::default()
+    })?;
+    tokio::time::timeout(timeout, async {
+        let mut url = Url::parse(raw).map_err(|e| FetchError::InvalidUrl(e.to_string()))?;
+        for hop in 0..=MAX_REDIRECTS {
+            let host = url.host_str().ok_or(FetchError::InvalidHost)?;
+            if url.scheme() != "https"
+                || url.port().is_some()
+                || !(host == "huggingface.co"
+                    || (hop > 0 && (host.ends_with(".hf.co") || host.ends_with(".huggingface.co"))))
+            {
+                return Err(FetchError::InvalidHost);
+            }
+            validate_url(&url, false).await?;
+            let _slot = client.permit(host).await?;
+            let mut response = client
+                .send_with_retries(&url, host, None)
+                .await
+                .map_err(|_| FetchError::Http("model transfer failed".into()))?;
+            if is_redirect(response.status()) {
+                let location = response
+                    .headers()
+                    .get(reqwest::header::LOCATION)
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or(FetchError::InvalidHost)?;
+                url = url.join(location).map_err(|_| FetchError::InvalidHost)?;
+                continue;
+            }
+            if response.status() != StatusCode::OK {
+                return Err(FetchError::HttpStatus {
+                    status: response.status().as_u16(),
+                    url: raw.into(),
+                });
+            }
+            let mut remaining = size;
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .map_err(|_| FetchError::Http("model transfer interrupted".into()))?
+            {
+                remaining = remaining
+                    .checked_sub(chunk.len() as u64)
+                    .ok_or(FetchError::TooLarge(size as usize))?;
+                out.write_all(&chunk)
+                    .await
+                    .map_err(|e| FetchError::Io(e.to_string()))?;
+            }
+            if remaining != 0 {
+                return Err(FetchError::Http("incomplete model artifact".into()));
+            }
+            return out.flush().await.map_err(|e| FetchError::Io(e.to_string()));
+        }
+        Err(FetchError::TooManyRedirects)
+    })
+    .await
+    .map_err(|_| FetchError::Http("model download timed out".into()))?
+}
 #[cfg(test)]
 mod tests {
     use super::*;

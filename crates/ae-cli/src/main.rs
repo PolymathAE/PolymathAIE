@@ -39,6 +39,12 @@ enum Source {
 
 #[derive(Subcommand)]
 enum Command {
+    /// List, download or verify a license-labeled GGUF bundle.
+    #[cfg(feature = "llm")]
+    Models {
+        #[command(subcommand)]
+        action: ModelAction,
+    },
     /// Store a local vote for a named source.
     Feedback {
         source: String,
@@ -78,9 +84,49 @@ enum Vote {
 enum CacheAction {
     Clear,
 }
+#[cfg(feature = "llm")]
+#[derive(Subcommand)]
+enum ModelAction {
+    List,
+    Download { id: String },
+    Verify { id: String },
+}
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
+    #[cfg(feature = "llm")]
+    if let Command::Models { action } = &args.command {
+        use ae_engine::models;
+        match action {
+            ModelAction::List => {
+                let entries = models::catalog()?;
+                if args.json {
+                    println!("{}", serde_json::to_string(&entries)?);
+                } else {
+                    for m in entries {
+                        println!("{}  {}  Q4_K_M  {}", m.id, m.name, m.license);
+                    }
+                }
+            }
+            ModelAction::Download { id } | ModelAction::Verify { id } => {
+                let m = models::lookup(id)?;
+                eprintln!(
+                    "{} · {} · https://www.apache.org/licenses/LICENSE-2.0",
+                    m.name, m.license
+                );
+                if matches!(action, ModelAction::Download { .. }) {
+                    m.download().await?;
+                } else {
+                    m.verify().await?;
+                }
+                println!(
+                    "{}",
+                    serde_json::json!({"model":id,"verified":true,"license":m.license})
+                );
+            }
+        }
+        return Ok(());
+    }
     match &args.command {
         Command::Feedback { source, vote } => {
             let delta = match vote {
@@ -119,6 +165,8 @@ async fn main() -> Result<()> {
         engine
     };
     match args.command {
+        #[cfg(feature = "llm")]
+        Command::Models { .. } => unreachable!("handled before engine setup"),
         Command::Feedback { .. } | Command::Cache { .. } => {
             unreachable!("handled before engine setup")
         }
