@@ -26,6 +26,7 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/hassanraza-ai/PolymathAIE"
 publish = false
 
 [workspace.lints.rust]
@@ -75,3 +76,14 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
 tempfile = "3"
 wiremock = "0.6"
+
+[profile.dist]
+inherits = "release"
+strip = "symbols"
+
+[workspace.metadata.dist]
+cargo-dist-version = "0.34.0"
+installers = ["shell"]
+targets = ["x86_64-unknown-linux-musl"]
+checksum = "sha256"
+hosting = ["github"]
