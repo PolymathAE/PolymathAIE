@@ -26,7 +26,7 @@ Statuses: `todo` · `in-progress` · `review` · `done` · `blocked`
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |
 |---|---|---|---|---|---|
 | 2A | ExtractiveReader | ae-reader | 1A | done | work/2a-reader |
-| 2B | Adapters: wikidata, github, hackernews, arxiv, docs | ae-sources | 1B | todo | |
+| 2B | Adapters: wikidata, github, hackernews, arxiv, docs | ae-sources | 1B | done | work/2b-adapters |
 | 2C | Embedding reranker (candle) | ae-embed | 1A | todo | |
 | 2D | HTTP/SSE server + embedded web UI | ae-server | 2A | done | work/2d-sse |
 | 2E | MCP server (structured output) | ae-mcp | 2A | todo | |

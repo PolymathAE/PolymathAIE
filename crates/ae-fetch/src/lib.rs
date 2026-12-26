@@ -975,7 +975,10 @@ fn is_api_like_host(url: &Url) -> bool {
         || (host == "www.wikidata.org" && url.path() == "/w/api.php")
         || host == "api.stackexchange.com"
         || host == "api.github.com"
-        || host == "export.arxiv.org"
+        || (host == "export.arxiv.org" && url.path() == "/api/query")
+        || (host == "crates.io" && url.path() == "/api/v1/crates")
+        || (host == "hn.algolia.com" && url.path() == "/api/v1/search")
+        || (host == "developer.mozilla.org" && url.path() == "/api/v1/search")
 }
 
 fn host_port(url: &Url) -> String {
