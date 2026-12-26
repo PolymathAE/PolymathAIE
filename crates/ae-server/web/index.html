@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="/favicon.svg" />
+    <title>Polymath · Answer engine</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/landscape.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/" aria-label="Polymath home">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="2.6">
+            <ellipse cx="20" cy="20" rx="8" ry="18" />
+            <ellipse
+              cx="20"
+              cy="20"
+              rx="8"
+              ry="18"
+              transform="rotate(60 20 20)"
+            />
+            <ellipse
+              cx="20"
+              cy="20"
+              rx="8"
+              ry="18"
+              transform="rotate(-60 20 20)"
+            />
+          </g>
+          <circle cx="20" cy="20" r="3.6" fill="currentColor" /></svg
+        >Polymath</a
+      >
+      <nav>
+        <button id="library" aria-label="Library">
+          <i data-icon="library"></i><span>Library</span>
+        </button>
+        <button id="history" aria-label="History">
+          <i data-icon="history"></i><span>History</span>
+        </button>
+        <button id="theme" aria-label="Toggle dark mode" aria-pressed="false">
+          <i data-icon="moon"></i>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section id="intro">
+        <canvas width="1440" height="435" aria-hidden="true"></canvas>
+        <h1>Ask your library<span>.</span></h1>
+        <p id="tagline">Answers grounded in your documents, with citations.</p>
+      </section>
+      <section id="result" hidden>
+        <button class="subtle" id="reset">
+          <i data-icon="back"></i>New question
+        </button>
+        <h1 id="question"></h1>
+        <div id="meta" class="label" role="status"></div>
+        <p id="answer" dir="auto"></p>
+        <div id="actions" hidden>
+          <button id="copy"><i data-icon="copy"></i>Copy answer</button>
+          <button id="edit"><i data-icon="edit"></i>Edit question</button>
+        </div>
+        <div id="citations"></div>
+      </section>
+      <form id="ask">
+        <textarea
+          id="input"
+          aria-label="Question"
+          maxlength="1000"
+          rows="2"
+          placeholder="Ask a question…"
+          required
+        ></textarea>
+        <div class="row">
+          <button type="button" id="scope">
+            <i data-icon="book"></i><span id="source">Connecting…</span
+            ><i data-icon="down"></i>
+          </button>
+          <button id="submit" type="submit" aria-label="Ask question" disabled>
+            <i data-icon="up"></i>
+          </button>
+        </div>
+      </form>
+      <div id="notice" role="alert"></div>
+      <section id="examples" hidden>
+        <div class="row">
+          <h2 class="label">Try a question</h2>
+          <button
+            id="shuffle"
+            class="subtle"
+            aria-label="Show other questions"
+            title="Show other questions"
+          >
+            <i data-icon="shuffle"></i>
+          </button>
+        </div>
+        <div id="suggestions"></div>
+      </section>
+    </main>
+    <footer>
+      <i data-icon="lock"></i
+      ><span id="privacy">Connecting to the engine…</span>
+    </footer>
+    <dialog aria-labelledby="panelTitle">
+      <div class="row">
+        <h2 id="panelTitle"></h2>
+        <button id="close" aria-label="Close"><i data-icon="x"></i></button>
+      </div>
+      <div id="panel"></div>
+    </dialog>
+  </body>
+</html>
