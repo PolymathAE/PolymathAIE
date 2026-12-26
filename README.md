@@ -1,6 +1,8 @@
 # Polymath
 
-A Rust answer engine for small local text libraries and optional Wikipedia searches. It ranks passages with BM25 and extracts text from the evidence. No model, API key, or frontend build is required.
+A Rust answer engine for small local text libraries and optional online sources. It ranks passages with BM25 and extracts text from the evidence. The default mode needs no model, API key, or frontend build.
+
+[Validation results and remaining tasks](docs/VALIDATION.md) · [Source policies](docs/SOURCES.md) · [Development benchmark](eval/v1/README.md)
 
 ## Interface preview
 
