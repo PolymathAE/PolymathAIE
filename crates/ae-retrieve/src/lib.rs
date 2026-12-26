@@ -151,6 +151,11 @@ pub fn apply_priors(mut scored: Vec<Scored>, q: &Query, k: usize) -> Vec<Scored>
         .filter(|verb| verb.ends_with("ed"))
         .map(|verb| format!("{verb} by "));
 
+    // Different accounts of the same work may use different creation verbs.
+    let creation = matches!(
+        lower.split_whitespace().nth(1),
+        Some("created" | "developed" | "designed" | "invented" | "built")
+    );
     for s in &mut scored {
         let mut score = s.score;
         let p = &s.passage;
@@ -166,7 +171,18 @@ pub fn apply_priors(mut scored: Vec<Scored>, q: &Query, k: usize) -> Vec<Scored>
 
         if p.source == "wikipedia" {
             if let Some(phrase) = &attribution {
-                if p.text.to_lowercase().contains(phrase)
+                let text = p.text.to_lowercase();
+                let related = creation
+                    && [
+                        "designed by ",
+                        "invented by ",
+                        "created by ",
+                        "developed by ",
+                        "built by ",
+                    ]
+                    .iter()
+                    .any(|predicate| text.contains(predicate));
+                if (text.contains(phrase) || related)
                     && !title_toks.is_empty()
                     && title_toks.iter().all(|t| q_tokens.contains(t))
                 {

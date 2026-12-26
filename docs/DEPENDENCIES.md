@@ -11,3 +11,5 @@ Every dependency is recorded here with the reason, license, and the date it was 
 | reqwest | ae-server tests | Exercise the loopback API over HTTP | MIT OR Apache-2.0 | 2026-12-26 |
 
 Banned in the default build: `openssl`, `native-tls`, `ort`, `llama-cpp-*`, `rusqlite` (bundled), anything needing Python at build or run time.
+
+The locked `webpki-roots` certificate dataset uses CDLA-Permissive-2.0. The cargo-deny exception applies only to this public trust store. Include the license from the crate in distributions.

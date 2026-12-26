@@ -7,11 +7,11 @@ Statuses: `todo` · `in-progress` · `review` · `done` · `blocked`
 ## Phase 0 — Foundations and parity port
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |
 |---|---|---|---|---|---|
-| 0A | Workspace scaffold, toolchain, lints, deny.toml, CI | root, ae-types | — | review | work/0a-workspace-scaffold |
-| 0B | Full `ae-types` contracts (ARCHITECTURE §5) | ae-types | 0A | todo | |
-| 0C | Port tokenizer/stemmer/QueryAnalyzer/Splitter/BM25/priors from `legacy/java-prototype` | ae-query, ae-passages, ae-retrieve | 0B | in-progress | work/2d-answer-ui (contract repair) |
-| 0D | Minimal Fetcher + Wikipedia + local-dir adapters | ae-fetch, ae-sources | 0B | in-progress | work/2d-answer-ui (contract repair) |
-| 0E | Eval crate + CLI `ask`/`eval` — **parity gate** | ae-eval, ae-cli, ae-engine | 0C, 0D | in-progress | work/2d-answer-ui |
+| 0A | Workspace scaffold, toolchain, lints, deny.toml, CI | root, ae-types | — | done | work/0e-parity |
+| 0B | Full `ae-types` contracts (ARCHITECTURE §5) | ae-types | 0A | done | work/0e-parity |
+| 0C | Port tokenizer/stemmer/QueryAnalyzer/Splitter/BM25/priors from `legacy/java-prototype` | ae-query, ae-passages, ae-retrieve | 0B | done | work/0e-parity |
+| 0D | Minimal Fetcher + Wikipedia + local-dir adapters | ae-fetch, ae-sources | 0B | done | work/0e-parity |
+| 0E | Eval crate + CLI `ask`/`eval` — **parity gate** | ae-eval, ae-cli, ae-engine | 0C, 0D | done | work/0e-parity |
 
 ## Phase 1 — Trustworthy retrieval
 | ID | Task | Crate(s) | Needs | Status | Branch / owner |

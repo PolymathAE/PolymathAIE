@@ -104,6 +104,39 @@ fn select_span(q: &Query, top: &[Scored]) -> Selection {
     // Keep steps and code together. Otherwise prefer sentences covering the
     // most query terms, using question-specific cues to break ties.
     let first = &top[0];
+    let raw = q.raw.to_lowercase();
+    if raw.starts_with("who ")
+        && matches!(
+            raw.split_whitespace().nth(1),
+            Some("created" | "developed" | "designed" | "invented" | "built")
+        )
+    {
+        for (i, item) in top.iter().enumerate() {
+            let text = &item.passage.text;
+            let mut start = 0;
+            for end in SENTENCE_RE
+                .find_iter(text)
+                .map(|m| m.end())
+                .chain(std::iter::once(text.len()))
+            {
+                let sentence = &text[start..end];
+                let lower = sentence.to_lowercase();
+                if [
+                    "designed by ",
+                    "invented by ",
+                    "created by ",
+                    "developed by ",
+                    "built by ",
+                ]
+                .iter()
+                .any(|predicate| lower.contains(predicate))
+                {
+                    return selection_from(item, i + 1, sentence.into());
+                }
+                start = end;
+            }
+        }
+    }
     // Encyclopedic leads often introduce the subject before giving the
     // date, author or measurement. Preserve that contiguous context.
     if first.passage.source == "wikipedia"
