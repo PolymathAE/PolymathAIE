@@ -199,7 +199,7 @@ impl SourceAdapter for WikipediaAdapter {
                 }
             }
         }))
-        .buffer_unordered(3);
+        .buffered(3);
 
         while let Some(item) = stream.next().await {
             if let Some(doc) = item {

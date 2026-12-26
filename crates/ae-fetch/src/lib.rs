@@ -815,7 +815,8 @@ async fn read_body_limited(
 
 fn is_api_like_host(url: &Url) -> bool {
     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
-    host.starts_with("api.")
+    (host == "en.wikipedia.org" && url.path() == "/w/api.php")
+        || host.starts_with("api.")
         || host.contains("stackexchange")
         || host.contains("github")
         || host.contains("arxiv")
@@ -1153,6 +1154,16 @@ mod tests {
             FetchError::ContentType(_) => {}
             other => panic!("expected ContentType, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn only_the_mediawiki_api_is_an_api() {
+        assert!(is_api_like_host(
+            &Url::parse("https://en.wikipedia.org/w/api.php?action=query").unwrap()
+        ));
+        assert!(!is_api_like_host(
+            &Url::parse("https://en.wikipedia.org/wiki/Page").unwrap()
+        ));
     }
 
     #[tokio::test]

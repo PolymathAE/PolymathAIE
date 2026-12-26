@@ -104,6 +104,19 @@ fn select_span(q: &Query, top: &[Scored]) -> Selection {
     // Keep steps and code together. Otherwise prefer sentences covering the
     // most query terms, using question-specific cues to break ties.
     let first = &top[0];
+    // Encyclopedic leads often introduce the subject before giving the
+    // date, author or measurement. Preserve that contiguous context.
+    if first.passage.source == "wikipedia"
+        && first.passage.index == 0
+        && matches!(q.qtype, QuestionType::Fact | QuestionType::Definition)
+    {
+        let text = first.passage.text.trim();
+        let end = SENTENCE_RE
+            .find_iter(text)
+            .nth(2)
+            .map_or(text.len(), |m| m.end());
+        return selection_from(first, 1, text[..end].to_owned());
+    }
     let query = ae_text::tokens(&q.raw);
     let mut best = selection_from(first, 1, first.passage.text.clone());
     let mut best_score = (0, false);

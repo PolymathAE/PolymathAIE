@@ -5,6 +5,9 @@ Every dependency is recorded here with the reason, license, and the date it was 
 | Crate | Used in | Why | License | Verified |
 |---|---|---|---|---|
 | serde | ae-types (workspace) | Serialization derives for core data types | MIT OR Apache-2.0 | 2026-12-22 |
-| thiserror | ae-types (workspace) | Ergonomic error enums for library crates | MIT OR Apache-2.0 | 2026-12-22 |
+| thiserror | ae-types, ae-engine, ae-fetch | Ergonomic error enums for library crates | MIT OR Apache-2.0 | 2026-12-22 |
+| async-trait | ae-fetch, ae-sources | Implement asynchronous source and fetch traits | MIT OR Apache-2.0 | 2026-12-26 |
+| tokio | ae-eval, ae-sources | Asynchronous evaluation and blocking file workers | MIT | 2026-12-26 |
+| reqwest | ae-server tests | Exercise the loopback API over HTTP | MIT OR Apache-2.0 | 2026-12-26 |
 
 Banned in the default build: `openssl`, `native-tls`, `ort`, `llama-cpp-*`, `rusqlite` (bundled), anything needing Python at build or run time.

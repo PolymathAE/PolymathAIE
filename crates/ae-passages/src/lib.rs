@@ -143,6 +143,12 @@ fn split_text(d: &Document) -> Vec<Passage> {
     let mut out: Vec<Passage> = Vec::new();
     let mut buf = String::new();
     let mut current_heading: Option<String> = None;
+    // Short notes can be the entire local source. Keep the web fragment filter for remote content.
+    let boundary = if d.source == "local" {
+        1
+    } else {
+        MIN_BOUNDARY_CHARS
+    };
 
     for line in d.text.split('\n') {
         let para = line.trim();
@@ -150,7 +156,7 @@ fn split_text(d: &Document) -> Vec<Passage> {
             continue;
         }
         if is_heading_line(para) {
-            flush(&mut buf, d, &mut out, MIN_BOUNDARY_CHARS, &current_heading);
+            flush(&mut buf, d, &mut out, boundary, &current_heading);
             current_heading = Some(parse_heading(para));
             continue;
         }
@@ -175,7 +181,7 @@ fn split_text(d: &Document) -> Vec<Passage> {
         }
     }
 
-    flush(&mut buf, d, &mut out, MIN_BOUNDARY_CHARS, &current_heading);
+    flush(&mut buf, d, &mut out, boundary, &current_heading);
     out
 }
 
@@ -446,6 +452,14 @@ mod tests {
             text: fixture(name),
             source: SourceId::from("test"),
         }
+    }
+
+    #[test]
+    fn short_local_notes_are_searchable() {
+        let mut doc = doc_from_fixture("junit.txt", "Note");
+        doc.text = "Venus is a planet.".into();
+        doc.source = "local".into();
+        assert_eq!(TextSplitter.split(&doc)[0].text, doc.text);
     }
 
     #[test]
