@@ -16,14 +16,17 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use governor::clock::DefaultClock;
 use governor::state::keyed::DefaultKeyedStateStore;
 use governor::{Quota, RateLimiter};
-use redb::{Database, TableDefinition};
+use redb::{Database, ReadableTable, TableDefinition};
 use reqwest::header::{CONTENT_TYPE, RETRY_AFTER, USER_AGENT};
 use reqwest::redirect::Policy;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tracing::warn;
 use url::Url;
 
+const ACCESS: TableDefinition<&str, u64> = TableDefinition::new("access");
+const CACHE_LIMIT: usize = 200 * 1024 * 1024;
 const CACHE_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("CACHE");
 const ROBOTS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("ROBOTS");
 const DEFAULT_USER_AGENT: &str = "ae-fetch/0.1 (+https://github.com/PolymathAE/PolymathAIE)";
@@ -204,6 +207,8 @@ pub struct FetchClient {
     config: FetchConfig,
     http: reqwest::Client,
     budget_used: AtomicUsize,
+    minute: Arc<Mutex<std::collections::VecDeque<std::time::Instant>>>,
+    slots: Arc<Mutex<HashMap<String, Arc<Semaphore>>>>,
     host_limiters: Arc<Mutex<HashMap<String, Arc<HostLimiter>>>>,
     cache_db: Option<Arc<Database>>,
 }
@@ -217,10 +222,31 @@ impl std::fmt::Debug for FetchClient {
             .finish()
     }
 }
+// Resolve again at connect time to prevent a DNS change bypassing preflight.
+struct PublicDns;
+impl reqwest::dns::Resolve for PublicDns {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let addresses: Vec<_> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            if addresses.is_empty() || addresses.iter().any(|a| is_disallowed_ip(a.ip())) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "non-public destination",
+                )
+                .into());
+            }
+            Ok(Box::new(addresses.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 impl FetchClient {
     /// Creates a new fetch client with the given configuration.
     pub fn new(config: FetchConfig) -> Result<Self, FetchError> {
         let mut builder = reqwest::Client::builder();
+        if !config.allow_private_hosts {
+            builder = builder.dns_resolver(Arc::new(PublicDns));
+        }
         // Allow managed networks to supply their trusted roots without disabling TLS verification.
         if let Some(path) = std::env::var_os("SSL_CERT_FILE") {
             let pem = std::fs::read(path).map_err(|e| FetchError::Io(e.to_string()))?;
@@ -246,6 +272,8 @@ impl FetchClient {
             config,
             http,
             budget_used: AtomicUsize::new(0),
+            minute: Arc::default(),
+            slots: Arc::default(),
             host_limiters: Arc::default(),
             cache_db,
         }
@@ -258,6 +286,8 @@ impl FetchClient {
             config: self.config.clone(),
             http: self.http.clone(),
             budget_used: AtomicUsize::new(0),
+            minute: self.minute.clone(),
+            slots: self.slots.clone(),
             host_limiters: self.host_limiters.clone(),
             cache_db: self.cache_db.clone(),
         }
@@ -270,11 +300,40 @@ impl FetchClient {
 
     /// Fetches a URL, applying cache, safety checks, rate limits, and retries.
     pub async fn get(&self, req: FetchRequest) -> Result<FetchResponse, FetchError> {
-        let mut url = parse_and_validate_url(&req.url, self.config.allow_private_hosts).await?;
-        let canonical = url.to_string();
+        self.accepted(req, None).await
+    }
 
-        if let Some(hit) = self.cache_get(&canonical)? {
-            if !is_expired(hit.cached_at_secs, self.config.cache_ttl) {
+    async fn accepted(
+        &self,
+        req: FetchRequest,
+        accept: Option<String>,
+    ) -> Result<FetchResponse, FetchError> {
+        tokio::time::timeout(self.config.timeout, self.fetch(req, accept))
+            .await
+            .map_err(|_| FetchError::Http("request deadline exceeded".into()))?
+    }
+
+    async fn fetch(
+        &self,
+        req: FetchRequest,
+        accept: Option<String>,
+    ) -> Result<FetchResponse, FetchError> {
+        let mut url = parse_and_validate_url(&req.url, self.config.allow_private_hosts).await?;
+        url.set_fragment(None);
+        let canonical = match &accept {
+            Some(header) => format!("{url}\naccept:{header}"),
+            None => url.to_string(),
+        };
+
+        let cache = self.for_question();
+        let key = canonical.clone();
+        if let Some(hit) = tokio::task::spawn_blocking(move || cache.cache_get(&key))
+            .await
+            .map_err(|e| FetchError::Cache(e.to_string()))??
+        {
+            if hit.body.len() <= self.config.max_bytes
+                && !is_expired(hit.cached_at_secs, self.config.cache_ttl)
+            {
                 return Ok(FetchResponse {
                     url: hit.url,
                     status: hit.status,
@@ -284,8 +343,6 @@ impl FetchClient {
                 });
             }
         }
-
-        self.ensure_budget()?;
 
         let mut redirects = 0usize;
         loop {
@@ -297,9 +354,10 @@ impl FetchClient {
                 .host_str()
                 .ok_or(FetchError::InvalidHost)?
                 .to_ascii_lowercase();
-            self.wait_for_host_slot(&host).await;
-
-            let response = self.send_with_retries(&url).await?;
+            let _permit = self.permit(&host).await?;
+            let response = self
+                .send_with_retries(&url, &host, accept.as_deref())
+                .await?;
             if is_redirect(response.status()) {
                 if redirects >= MAX_REDIRECTS {
                     return Err(FetchError::TooManyRedirects);
@@ -361,12 +419,39 @@ impl FetchClient {
                 content_type,
                 cached_at_secs: now_secs(),
             };
-            self.cache_put(&canonical, &entry)?;
+            let cache = self.for_question();
+            tokio::task::spawn_blocking(move || cache.cache_put(&canonical, &entry))
+                .await
+                .map_err(|e| FetchError::Cache(e.to_string()))??;
             return Ok(out);
         }
     }
 
+    async fn permit(&self, host: &str) -> Result<OwnedSemaphorePermit, FetchError> {
+        let slots = self
+            .slots
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(host.into())
+            .or_insert_with(|| Arc::new(Semaphore::new(3)))
+            .clone();
+        slots
+            .acquire_owned()
+            .await
+            .map_err(|_| FetchError::BudgetExhausted)
+    }
+
     fn ensure_budget(&self) -> Result<(), FetchError> {
+        let mut minute = self.minute.lock().unwrap_or_else(|e| e.into_inner());
+        while minute
+            .front()
+            .is_some_and(|t| t.elapsed() >= Duration::from_secs(60))
+        {
+            minute.pop_front();
+        }
+        if minute.len() >= 120 {
+            return Err(FetchError::BudgetExhausted);
+        }
         loop {
             let used = self.budget_used.load(Ordering::Relaxed);
             if used >= self.config.request_budget {
@@ -377,6 +462,7 @@ impl FetchClient {
                 .compare_exchange(used, used + 1, Ordering::SeqCst, Ordering::Relaxed)
                 .is_ok()
             {
+                minute.push_back(std::time::Instant::now());
                 return Ok(());
             }
         }
@@ -403,13 +489,24 @@ impl FetchClient {
         limiter
     }
 
-    async fn send_with_retries(&self, url: &Url) -> Result<reqwest::Response, FetchError> {
+    async fn send_with_retries(
+        &self,
+        url: &Url,
+        host: &str,
+        accept: Option<&str>,
+    ) -> Result<reqwest::Response, FetchError> {
         let mut attempt: u32 = 0;
         loop {
-            let resp = self
+            self.ensure_budget()?;
+            self.wait_for_host_slot(host).await;
+            let mut request = self
                 .http
                 .get(url.clone())
-                .header(USER_AGENT, &self.config.user_agent)
+                .header(USER_AGENT, &self.config.user_agent);
+            if let Some(header) = accept {
+                request = request.header(reqwest::header::ACCEPT, header);
+            }
+            let resp = request
                 .send()
                 .await
                 .map_err(|e| FetchError::Http(e.to_string()))?;
@@ -421,7 +518,7 @@ impl FetchClient {
                 let delay = retry_delay(attempt, resp.headers().get(RETRY_AFTER));
                 attempt += 1;
                 // Drain body before retrying to allow connection reuse.
-                let _ = resp.bytes().await;
+                drop(resp);
                 tokio::time::sleep(delay).await;
                 continue;
             }
@@ -448,6 +545,13 @@ impl FetchClient {
         };
         let entry: CacheEntry =
             serde_json::from_slice(value.value()).map_err(|e| FetchError::Cache(e.to_string()))?;
+        let write = db.begin_write().map_err(cache_error)?;
+        write
+            .open_table(ACCESS)
+            .map_err(cache_error)?
+            .insert(key, now_micros())
+            .map_err(cache_error)?;
+        write.commit().map_err(cache_error)?;
         Ok(Some(entry))
     }
 
@@ -466,6 +570,34 @@ impl FetchClient {
             table
                 .insert(key, bytes.as_slice())
                 .map_err(|e| FetchError::Cache(e.to_string()))?;
+        }
+        {
+            let mut access = write_txn.open_table(ACCESS).map_err(cache_error)?;
+            access.insert(key, now_micros()).map_err(cache_error)?;
+            let mut table = write_txn.open_table(CACHE_TABLE).map_err(cache_error)?;
+            let mut records = Vec::new();
+            let mut total = 0;
+            for row in table.iter().map_err(cache_error)? {
+                let (k, v) = row.map_err(cache_error)?;
+                let size = k.value().len() + v.value().len();
+                total += size;
+                let touched = access
+                    .get(k.value())
+                    .map_err(cache_error)?
+                    .map_or(0, |v| v.value());
+                records.push((touched, k.value().to_owned(), size));
+            }
+            if total > CACHE_LIMIT {
+                records.sort_unstable();
+                for (_, old, size) in records {
+                    table.remove(old.as_str()).map_err(cache_error)?;
+                    access.remove(old.as_str()).map_err(cache_error)?;
+                    total -= size;
+                    if total <= CACHE_LIMIT {
+                        break;
+                    }
+                }
+            }
         }
         write_txn
             .commit()
@@ -531,6 +663,7 @@ impl FetchClient {
                 .host_str()
                 .ok_or(FetchError::InvalidHost)?
                 .to_ascii_lowercase();
+            let _permit = self.permit(&host).await?;
             self.ensure_budget()?;
             self.wait_for_host_slot(&host).await;
             let resp = self
@@ -652,6 +785,16 @@ fn cache_db_path(dir: &Path) -> PathBuf {
     dir.join("fetch-cache.redb")
 }
 
+fn cache_error(e: impl std::fmt::Display) -> FetchError {
+    FetchError::Cache(e.to_string())
+}
+fn now_micros() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_micros() as u64
+}
+
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -686,6 +829,7 @@ async fn validate_url(url: &Url, allow_private_hosts: bool) -> Result<(), FetchE
 }
 
 async fn ensure_public_host(host: &str, port: Option<u16>) -> Result<(), FetchError> {
+    let host = host.trim_matches(['[', ']']);
     let host_lc = host.to_ascii_lowercase();
     if host_lc == "localhost" || host_lc.ends_with(".localhost") {
         return Err(FetchError::PrivateHost(host_lc));
@@ -828,10 +972,10 @@ async fn read_body_limited(
 fn is_api_like_host(url: &Url) -> bool {
     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
     (host == "en.wikipedia.org" && url.path() == "/w/api.php")
-        || host.starts_with("api.")
-        || host.contains("stackexchange")
-        || host.contains("github")
-        || host.contains("arxiv")
+        || (host == "www.wikidata.org" && url.path() == "/w/api.php")
+        || host == "api.stackexchange.com"
+        || host == "api.github.com"
+        || host == "export.arxiv.org"
 }
 
 fn host_port(url: &Url) -> String {
@@ -922,7 +1066,7 @@ impl ae_types::Fetcher for FetchClient {
     ) -> Result<ae_types::FetchResponse, ae_types::FetchError> {
         use ae_types::FetchError as Error;
         let response = self
-            .get(FetchRequest::new(req.url))
+            .accepted(FetchRequest::new(req.url), req.accept)
             .await
             .map_err(|e| match e {
                 FetchError::HttpStatus { status, .. } => Error::Status(status),
@@ -1211,6 +1355,27 @@ mod tests {
         match err {
             FetchError::RobotsDisallowed(_) => {}
             other => panic!("expected RobotsDisallowed, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn minute_limit_shared_by_questions() {
+        let c = FetchClient::new(test_config("", None)).unwrap();
+        for _ in 0..120 {
+            c.for_question().ensure_budget().unwrap();
+        }
+        assert!(matches!(
+            c.for_question().ensure_budget(),
+            Err(FetchError::BudgetExhausted)
+        ));
+    }
+    #[tokio::test]
+    async fn rejects_ipv6_loopback_and_mapped_private() {
+        for url in ["https://[::1]/", "http://[::ffff:10.0.0.1]/"] {
+            assert!(matches!(
+                parse_and_validate_url(url, false).await,
+                Err(FetchError::PrivateHost(_))
+            ));
         }
     }
 }
