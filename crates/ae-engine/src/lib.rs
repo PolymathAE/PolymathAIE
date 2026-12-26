@@ -46,6 +46,7 @@ pub struct ResultSet {
 #[derive(Clone)]
 pub struct Engine {
     local: Option<Arc<Vec<Passage>>>,
+    client: Arc<tokio::sync::OnceCell<FetchClient>>,
     titles: Vec<String>,
     ranges: Vec<std::ops::Range<usize>>,
 }
@@ -71,6 +72,7 @@ impl Engine {
             }
             Ok(Self {
                 local: Some(Arc::new(passages)),
+                client: Arc::default(),
                 ranges,
                 titles,
             })
@@ -82,6 +84,7 @@ impl Engine {
     pub fn wikipedia() -> Self {
         Self {
             local: None,
+            client: Arc::default(),
             titles: vec![],
             ranges: vec![],
         }
@@ -121,14 +124,21 @@ impl Engine {
         let passages = if let Some(snapshot) = &self.local {
             snapshot.clone()
         } else {
-            let client = tokio::task::spawn_blocking(|| {
-                FetchClient::new(FetchConfig {
-                    cache_dir: std::env::var_os("XDG_CACHE_HOME")
-                        .map(|p| PathBuf::from(p).join("polymath")),
-                    ..Default::default()
+            let client = self
+                .client
+                .get_or_try_init(|| async {
+                    tokio::task::spawn_blocking(|| {
+                        FetchClient::new(FetchConfig {
+                            cache_dir: std::env::var_os("XDG_CACHE_HOME")
+                                .map(|p| PathBuf::from(p).join("polymath")),
+                            ..Default::default()
+                        })
+                    })
+                    .await?
+                    .map_err(Error::from)
                 })
-            })
-            .await??;
+                .await?
+                .for_question();
             let mut search = q.clone();
             search.search_query = ae_query::encyclopedia_search(&q);
             let docs = WikipediaAdapter::default().fetch(&search, &client).await?;
