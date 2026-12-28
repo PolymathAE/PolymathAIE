@@ -1,0 +1,1 @@
+An OutOfMemoryError can signal that the virtual machine cannot allocate an object because the heap is exhausted.

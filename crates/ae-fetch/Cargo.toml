@@ -10,6 +10,7 @@ description = "Safe HTTP fetch layer with cache, rate limits and SSRF guard"
 workspace = true
 
 [dependencies]
+httpdate = "1"
 thiserror.workspace = true
 async-trait.workspace = true
 ae-types = { workspace = true }

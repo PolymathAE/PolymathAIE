@@ -13,6 +13,24 @@ struct Args {
     sources: Source,
     #[arg(long, global = true)]
     json: bool,
+    /// Directory of SHA-256 pinned all-MiniLM-L6-v2 files.
+    #[cfg(feature = "embed")]
+    #[arg(long, global = true)]
+    embeddings: Option<PathBuf>,
+    /// Force the extractive reader even when AE_MODEL is set.
+    #[arg(long, global = true)]
+    no_llm: bool,
+    /// Use installed weights (tiny, smol or qwen).
+    #[cfg(feature = "llm")]
+    #[arg(long, global = true)]
+    model: Option<String>,
+    /// Try free-text generation instead of constrained source selection.
+    #[cfg(feature = "llm")]
+    #[arg(long, global = true, requires = "model", conflicts_with = "no_llm")]
+    generate: bool,
+    /// Apply local preferences when ranking results.
+    #[arg(long, global = true)]
+    use_feedback: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -21,10 +39,34 @@ struct Args {
 enum Source {
     Local,
     Wikipedia,
+    Auto,
+    Github,
+    Docs,
+    Arxiv,
+    Stackexchange,
+    Wikidata,
+    Hackernews,
 }
 
 #[derive(Subcommand)]
 enum Command {
+    /// List, download or verify a license-labeled GGUF bundle.
+    #[cfg(feature = "llm")]
+    Models {
+        #[command(subcommand)]
+        action: ModelAction,
+    },
+    /// Store a local vote for a named source.
+    Feedback {
+        source: String,
+        #[arg(value_enum)]
+        vote: Vote,
+    },
+    /// Manage cached HTTP responses.
+    Cache {
+        #[command(subcommand)]
+        action: CacheAction,
+    },
     /// Serve the embedded browser interface on loopback.
     Serve {
         #[arg(long, default_value_t = 8787)]
@@ -43,14 +85,116 @@ enum Command {
     },
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum Vote {
+    Up,
+    Down,
+    Reset,
+}
+#[derive(Subcommand)]
+enum CacheAction {
+    Clear,
+}
+#[cfg(feature = "llm")]
+#[derive(Subcommand)]
+enum ModelAction {
+    List,
+    Download { id: String },
+    Verify { id: String },
+}
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
+    #[cfg(feature = "llm")]
+    if let Command::Models { action } = &args.command {
+        use ae_engine::models;
+        match action {
+            ModelAction::List => {
+                let entries = models::catalog()?;
+                if args.json {
+                    println!("{}", serde_json::to_string(&entries)?);
+                } else {
+                    for m in entries {
+                        println!("{}  {}  Q4_K_M  {}", m.id, m.name, m.license);
+                    }
+                }
+            }
+            ModelAction::Download { id } | ModelAction::Verify { id } => {
+                let m = models::lookup(id)?;
+                eprintln!(
+                    "{} · {} · https://www.apache.org/licenses/LICENSE-2.0",
+                    m.name, m.license
+                );
+                if matches!(action, ModelAction::Download { .. }) {
+                    m.download().await?;
+                } else {
+                    m.verify().await?;
+                }
+                println!(
+                    "{}",
+                    serde_json::json!({"model":id,"verified":true,"license":m.license})
+                );
+            }
+        }
+        return Ok(());
+    }
+    match &args.command {
+        Command::Feedback { source, vote } => {
+            let delta = match vote {
+                Vote::Up => 1,
+                Vote::Down => -1,
+                Vote::Reset => 0,
+            };
+            let w = ae_engine::feedback::vote(source.clone(), delta).await?;
+            println!(
+                "{}",
+                serde_json::json!({"source":source,"weight":(f64::from(w)*100.).round()/100.})
+            );
+            return Ok(());
+        }
+        Command::Cache {
+            action: CacheAction::Clear,
+        } => {
+            ae_engine::clear_cache().await?;
+            return Ok(());
+        }
+        _ => {}
+    }
     let engine = match args.sources {
         Source::Local => Engine::local(args.dir).await?,
-        Source::Wikipedia => Engine::wikipedia(),
+        s => Engine::remote(s.to_possible_value().unwrap().get_name()).expect("source"),
+    };
+    #[cfg(feature = "embed")]
+    let engine = if let Some(dir) = args.embeddings {
+        engine.with_embeddings(dir).await?
+    } else {
+        engine
+    };
+    #[cfg(feature = "llm")]
+    let engine = if let Some(id) = args
+        .model
+        .or_else(|| std::env::var("AE_MODEL").ok())
+        .filter(|_| !args.no_llm)
+    {
+        if args.generate {
+            engine.with_generation(&id).await?
+        } else {
+            engine.with_model(&id).await?
+        }
+    } else {
+        engine
+    };
+    let engine = if args.use_feedback {
+        engine.with_feedback().await?
+    } else {
+        engine
     };
     match args.command {
+        #[cfg(feature = "llm")]
+        Command::Models { .. } => unreachable!("handled before engine setup"),
+        Command::Feedback { .. } | Command::Cache { .. } => {
+            unreachable!("handled before engine setup")
+        }
         Command::Serve { port } => {
             let listener =
                 tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
@@ -81,7 +225,11 @@ async fn main() -> Result<()> {
             }
         }
         Command::Eval { file } => {
-            let live = matches!(args.sources, Source::Wikipedia);
+            let live = !matches!(args.sources, Source::Local);
+            ensure!(
+                !live || matches!(args.sources, Source::Wikipedia) || file.is_some(),
+                "provide --file for this source"
+            );
             let default = file.is_none();
             let path = file.unwrap_or_else(|| {
                 if live {

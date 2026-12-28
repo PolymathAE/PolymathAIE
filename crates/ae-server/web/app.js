@@ -108,10 +108,10 @@ $("scope").onclick = $("library").onclick = () => {
       "Library unavailable",
       "Check that the engine is running and reload this page.",
     );
-  if (library.source === "wikipedia")
+  if (library.source !== "local")
     return panel(
-      "Wikipedia",
-      "This server sends search terms to Wikipedia. Restart without --sources wikipedia to use local documents.",
+      "Online sources",
+      "This server sends search terms to remote APIs. Restart without --sources to use local documents.",
     );
   panel(
     "Local library",
@@ -183,8 +183,8 @@ function finish(a) {
       ),
       element("p", c.quote),
     );
-    if (c.url.startsWith("https://en.wikipedia.org/wiki/")) {
-      const link = element("a", "Open on Wikipedia ↗");
+    if (c.url.startsWith("https://")) {
+      const link = element("a", "Open source ↗");
       link.href = c.url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
@@ -274,20 +274,21 @@ async function connect() {
   $("submit").disabled = false;
 }
 function updateSource() {
-  const remote = library.source === "wikipedia";
+  const remoteName = library.source === "wikipedia" ? "Wikipedia" : library.source === "auto" ? "online sources" : library.source;
+  const remote = library.source !== "local";
   const n = library.titles.length;
   $("source").textContent = remote
-    ? "Wikipedia"
+    ? remoteName
     : scope !== null
       ? library.titles[scope] + ".txt"
       : "Local library · " + n + (n === 1 ? " file" : " files");
   $("privacy").textContent = remote
-    ? "Search terms are sent to Wikipedia"
+    ? "Search terms are sent to " + remoteName
     : "Local mode · Your questions stay on this device";
   if (remote) {
     $("privacy").previousElementSibling.replaceWith(icon("globe"));
-    $("intro").querySelector("h1").textContent = "Ask Wikipedia";
-    $("tagline").textContent = "Find answers with citations from Wikipedia.";
+    $("intro").querySelector("h1").textContent = "Ask " + remoteName;
+    $("tagline").textContent = "Find answers with citations from " + remoteName + ".";
     suggestions = [
       "What is photosynthesis?",
       "Who wrote Pride and Prejudice?",

@@ -83,18 +83,28 @@ async fn stream(
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, StatusCode> {
     // Extraction selects a complete supported span before emitting any text.
     let a = answer(&engine, ask).await?;
-    let mut events = Vec::new();
-    if a.status != Status::NotFound {
-        for word in a.text.split_inclusive(char::is_whitespace) {
-            events.push(Ok(Event::default()
-                .event("token")
-                .data(json!(word).to_string())));
+    let (tx, rx) = tokio::sync::mpsc::channel(8);
+    tokio::spawn(async move {
+        if a.status != Status::NotFound {
+            for word in a.text.split_inclusive(char::is_whitespace) {
+                if tx
+                    .send(Ok(Event::default()
+                        .event("token")
+                        .data(json!(word).to_string())))
+                    .await
+                    .is_err()
+                {
+                    return;
+                }
+            }
         }
-    }
-    events.push(Ok(Event::default()
-        .event("final")
-        .data(json!(a).to_string())));
-    Ok(Sse::new(tokio_stream::iter(events)))
+        let _ = tx
+            .send(Ok(Event::default()
+                .event("final")
+                .data(json!(a).to_string())))
+            .await;
+    });
+    Ok(Sse::new(tokio_stream::wrappers::ReceiverStream::new(rx)))
 }
 
 /// Serve on an IPv4 loopback listener only.

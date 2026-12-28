@@ -1,0 +1,1 @@
+The Java Runtime Environment provides a virtual machine and libraries for running Java applications.

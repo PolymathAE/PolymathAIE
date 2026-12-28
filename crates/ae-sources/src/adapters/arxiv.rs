@@ -78,7 +78,13 @@ impl SourceAdapter for ArxivAdapter {
             .map_err(|e| url_error("arxiv url", e))?;
         {
             let mut qp = url.query_pairs_mut();
-            qp.append_pair("search_query", &format!("all:{}", q.search_query));
+            let expression = q
+                .search_query
+                .split_whitespace()
+                .map(|word| format!("all:{word}"))
+                .collect::<Vec<_>>()
+                .join(" AND ");
+            qp.append_pair("search_query", &expression);
             qp.append_pair("start", "0");
             qp.append_pair("max_results", "5");
         }
@@ -106,11 +112,11 @@ impl SourceAdapter for ArxivAdapter {
             let summary = decode_xml_entities(&extract_tag(block, "summary").unwrap_or_default())
                 .trim()
                 .to_string();
-            let link = extract_link_href(block)
-                .or_else(|| extract_tag(block, "id"))
+            let link = extract_tag(block, "id")
+                .or_else(|| extract_link_href(block))
                 .unwrap_or_else(|| "https://arxiv.org/".to_string());
-            let url =
-                Url::parse(&link).unwrap_or_else(|_| Url::parse("https://arxiv.org/").unwrap());
+            let url = Url::parse(&link.replacen("http://arxiv.org/", "https://arxiv.org/", 1))
+                .unwrap_or_else(|_| Url::parse("https://arxiv.org/").unwrap());
             if title.is_empty() {
                 continue;
             }
@@ -158,7 +164,11 @@ mod tests {
             "export.arxiv.org/api/query",
             include_str!("../../fixtures/arxiv_search.xml"),
         )]);
-        let docs = ArxivAdapter.fetch(&q(), &fx).await.unwrap();
+        let mut query = q();
+        query.search_query = "rust safety".into();
+        let docs = ArxivAdapter.fetch(&query, &fx).await.unwrap();
+        assert!(fx.calls()[0].contains("all%3Arust+AND+all%3Asafety"));
+        assert_eq!(docs[0].url, "https://arxiv.org/abs/2101.00001v1");
         assert_eq!(docs.len(), 1);
         assert!(docs[0].text.contains("Rust & safety"));
         assert_eq!(docs[0].source.as_str(), "arxiv");

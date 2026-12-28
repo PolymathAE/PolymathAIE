@@ -1,0 +1,1 @@
+Run mvn test to execute Java unit tests with the Surefire plugin.

@@ -1,0 +1,30 @@
+when	When did Orchard station open?	1914	stations1
+fact	How many platforms did Orchard station open with?	four	stations1
+fact	Which platform serves the Orchard express?	three	stations2
+fact	When does the Orchard express depart?	noon	stations2
+comparison	Compare express and local train durations.	45 minutes	stations3
+fact	How long does the local train take?	75 minutes	stations3
+error	What does ticket error T44 mean?	fare zone	stations4
+fact	Where is a zone required before checkout for T44?	zone	stations4
+unknown	What does DNSSEC mean?	NOT_FOUND	-
+unknown	Who invented lithography?	NOT_FOUND	-
+definition	What is an HTTP ETag?	version	network1
+fact	Which HTTP header identifies a resource version?	ETag	network1
+error	What does HTTP error 404 indicate?	not found	network2
+fact	Which HTTP status reports a missing resource?	404	network2
+comparison	Compare HTTP GET and HEAD.	headers	network3
+fact	Which HTTP method retrieves a representation?	GET	network3
+how-to	How do I request JSON over HTTP?	application/json	network4
+fact	Which request header specifies JSON format?	Accept	network4
+unknown	How do I install Blender?	NOT_FOUND	-
+unknown	When did Apollo 13 splash down?	NOT_FOUND	-
+definition	What is a registration mark?	alignment guide	studio1
+fact	What do registration marks align in printmaking?	layers of ink	studio1
+who	Who designed the Winter Garden plates?	Ali Hart	studio2
+fact	When were the Winter Garden copper plates designed?	1998	studio2
+comparison	Compare woodcuts with intaglio prints.	raised surface	studio3
+fact	Where does ink sit in an intaglio plate?	recessed lines	studio3
+how-to	How do I book studio time?	green ledger	studio4
+fact	Where is the green studio ledger?	supply cabinet	studio4
+unknown	What is the freezing point of mercury?	NOT_FOUND	-
+unknown	Who translated Beowulf into Dutch?	NOT_FOUND	-

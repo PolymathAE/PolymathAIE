@@ -25,6 +25,7 @@ allow = [
     "Unlicense",
 ]
 confidence-threshold = 0.8
+exceptions = [{ crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] }]
 
 [bans]
 multiple-versions = "warn"

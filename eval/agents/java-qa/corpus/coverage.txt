@@ -1,0 +1,1 @@
+JaCoCo measures code coverage by instrumenting Java bytecode and recording executed probes.

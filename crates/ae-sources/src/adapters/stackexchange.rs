@@ -12,6 +12,20 @@ use url::Url;
 
 use crate::util::{html_to_text, parse_error, url_error};
 
+fn attribution(title: &str, item: &Value) -> String {
+    let owner = &item["owner"];
+    let Some(name) = owner["display_name"].as_str() else {
+        return title.to_string();
+    };
+    match owner["link"]
+        .as_str()
+        .filter(|link| link.starts_with("https://stackoverflow.com/users/"))
+    {
+        Some(profile) => format!("{title} — {name} ({profile})"),
+        None => format!("{title} — {name}"),
+    }
+}
+
 const API_BASE: &str = "https://api.stackexchange.com/2.3";
 
 /// Stack Exchange adapter using the public API.
@@ -110,7 +124,7 @@ impl SourceAdapter for StackExchangeAdapter {
                 .and_then(|x| x.as_str())
                 .unwrap_or("https://stackoverflow.com/");
             let score = item.get("score").and_then(|x| x.as_i64());
-            let accepted = item.get("accepted_answer_id").is_some();
+            let accepted = false;
             let url = Url::parse(link)
                 .unwrap_or_else(|_| Url::parse("https://stackoverflow.com/").unwrap());
             let text = html_to_text(body);
@@ -120,7 +134,7 @@ impl SourceAdapter for StackExchangeAdapter {
             }
             if !text.is_empty() {
                 docs.push(Document {
-                    title: title.to_string(),
+                    title: attribution(title, item),
                     url: url.into(),
                     text,
                     source: self.id(),
@@ -128,7 +142,7 @@ impl SourceAdapter for StackExchangeAdapter {
                     meta: DocMeta {
                         votes: score,
                         accepted,
-                        license: Some("CC BY-SA 4.0".to_string()),
+                        license: item["content_license"].as_str().map(str::to_string),
                         lang: Some("en".to_string()),
                         ..Default::default()
                     },
@@ -136,7 +150,10 @@ impl SourceAdapter for StackExchangeAdapter {
             }
         }
 
-        if ids.is_empty() {
+        if ids.is_empty()
+            || v["quota_remaining"].as_u64() == Some(0)
+            || v["backoff"].as_u64().is_some_and(|seconds| seconds > 0)
+        {
             return Ok(docs);
         }
         // limit to first 10 ids to stay polite
@@ -185,7 +202,7 @@ impl SourceAdapter for StackExchangeAdapter {
                 continue;
             }
             docs.push(Document {
-                title: format!("Answer: {qtitle}"),
+                title: attribution(&format!("Answer: {qtitle}"), &item),
                 url: url.into(),
                 text,
                 source: self.id(),
@@ -193,7 +210,7 @@ impl SourceAdapter for StackExchangeAdapter {
                 meta: DocMeta {
                     votes: score,
                     accepted,
-                    license: Some("CC BY-SA 4.0".to_string()),
+                    license: item["content_license"].as_str().map(str::to_string),
                     lang: Some("en".to_string()),
                     ..Default::default()
                 },
@@ -238,7 +255,13 @@ mod tests {
             .await
             .unwrap();
         assert!(docs.len() >= 2);
-        assert!(docs.iter().any(|d| d.meta.accepted));
+        use ae_types::Splitter;
+        assert_eq!(docs.iter().filter(|d| d.meta.accepted).count(), 1);
+        let answer = docs.iter().find(|d| d.meta.accepted).unwrap();
+        let parts = ae_passages::TextSplitter.split(answer);
+        assert!(parts.iter().any(|p| p.kind == ae_types::PassageKind::Code
+            && p.text.contains("s.length()")
+            && p.prior > 1.25));
         assert!(docs.iter().any(|d| d.text.contains("NullPointerException")));
         assert!(docs.iter().any(|d| d.text.contains("```")));
     }
@@ -253,5 +276,19 @@ mod tests {
         assert!(u.as_str().contains("site=stackoverflow"));
         assert!(u.as_str().contains("filter=withbody"));
         assert!(u.as_str().contains("q=rust+borrow+checker"));
+    }
+    #[tokio::test]
+    async fn retains_reported_license_and_honors_backoff() {
+        let fx = FakeFetcher::from_pairs([(
+            "search/advanced",
+            r#"{"backoff":60,"items":[{"question_id":21,"title":"Debugging","body":"Check the stack trace","owner":{"display_name":"Alex"},"content_license":"CC BY-SA 3.0"}]}"#,
+        )]);
+        let docs = StackExchangeAdapter::default()
+            .fetch(&query("debugging"), &fx)
+            .await
+            .unwrap();
+        assert_eq!(fx.calls().len(), 1);
+        assert!(docs[0].title.contains("Alex"));
+        assert_eq!(docs[0].meta.license.as_deref(), Some("CC BY-SA 3.0"));
     }
 }

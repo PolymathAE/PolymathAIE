@@ -20,8 +20,8 @@ pub static STOP: Lazy<HashSet<&'static str>> = Lazy::new(|| {
     ])
 });
 
-/// Word pattern applied to lowercased input, matching Java's `Text.WORD`.
-pub const WORD: &str = r"[a-z0-9]+(?:[.#+][a-z0-9]+)*";
+/// Word pattern applied to lowercased input, extending Java's `Text.WORD` for suffixes.
+pub const WORD: &str = r"[a-z0-9]+(?:[.#+][a-z0-9]+)*(?:\+\+|#)?";
 
 fn is_digit_or_lower(b: u8) -> bool {
     b.is_ascii_lowercase() || b.is_ascii_digit()
@@ -59,6 +59,11 @@ pub fn keywords(s: &str) -> Vec<String> {
             } else {
                 break;
             }
+        }
+        if bytes[i..].starts_with(b"++") {
+            i += 2;
+        } else if bytes.get(i) == Some(&b'#') {
+            i += 1;
         }
         let word = &lower[start..i];
         if !STOP.contains(word) {
@@ -120,14 +125,14 @@ mod tests {
     #[test]
     fn preserves_code_tokens() {
         assert_eq!(keywords("pom.xml"), ["pom.xml"]);
-        assert_eq!(keywords("C++"), ["c"]);
+        assert_eq!(keywords("C++"), ["c++"]);
         assert_eq!(keywords("java.util.List"), ["java.util.list"]);
         assert_eq!(keywords("NullPointerException"), ["nullpointerexception"]);
         assert_eq!(keywords("@Test"), ["test"]);
-        assert_eq!(keywords("C# vs F#"), ["c", "f"]);
+        assert_eq!(keywords("C# vs F#"), ["c#", "f#"]);
         assert_eq!(
             keywords("How do I fix @Test in pom.xml with java.util.List and C++?"),
-            ["fix", "test", "pom.xml", "java.util.list", "c"]
+            ["fix", "test", "pom.xml", "java.util.list", "c++"]
         );
     }
 

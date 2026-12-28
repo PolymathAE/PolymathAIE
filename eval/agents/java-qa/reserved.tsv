@@ -1,0 +1,21 @@
+How is a PetalManager configured for Jakarta Persistence?	NOT_FOUND	-
+What causes a CCE?	cannot be cast	casts
+What does javac translate source into?	bytecode	toolkit
+What does a JRE provide?	libraries	runtime
+What does IOOBE mean?	outside the valid range	bounds
+What does the Java Microbenchmark Harness run?	performance benchmarks	benchmarks
+What can JFR capture?	runtime events	recorder
+When does Maven run verify?	after integration testing	lifecycle
+Which library creates mock objects for collaborators?	Mockito	mocks
+Which release finalized virtual threads?	Java 21	concurrency
+What does a WAR contain?	servlet classes	webapp
+What can trigger an NPE?	null reference	nulls
+What is a DeltaClassLoader in Java?	NOT_FOUND	-
+What is Java Flight Recorder used for?	performance diagnostics	recorder
+What exception can calling a method on null cause?	NullPointerException	nulls
+What does GC reclaim?	heap space	memory
+What does a JIT produce?	native machine code	compiler
+How many tests did this project run yesterday?	NOT_FOUND	-
+Which interface links Java methods to native functions?	Java Native Interface	native
+Does JUnit use AmberRunner for tests?	NOT_FOUND	-
+When can CNFE occur?	cannot find a class	loader

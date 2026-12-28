@@ -2,6 +2,14 @@
 //! Core data types, error enums, and trait definitions for the answer engine.
 //!
 //! This crate is dependency-light and contains no business logic.
+//!
+//! ```
+//! use ae_types::{not_found_answer, Status, Timings};
+//! let result = not_found_answer(vec!["local".into()], Timings::default());
+//! assert_eq!(result.status, Status::NotFound);
+//! assert!(result.citations.is_empty());
+//! assert_eq!(result.confidence, 0.0);
+//! ```
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

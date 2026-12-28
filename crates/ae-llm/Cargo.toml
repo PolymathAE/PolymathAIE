@@ -12,6 +12,21 @@ workspace = true
 [dependencies]
 ae-types = { workspace = true }
 async-trait = { workspace = true }
-reqwest = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
+ae-fetch.workspace = true
+tokio.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+serde.workspace = true
+candle-core = { version="=0.11.1", default-features=false, optional=true }
+candle-transformers = { version="=0.11.1", default-features=false, optional=true }
+tokenizers = { version="=0.23.2", default-features=false, features=["fancy-regex"], optional=true }
+
+[features]
+default = []
+candle = ["dep:candle-core","dep:candle-transformers","dep:tokenizers"]
+
+[[example]]
+name = "probe"
+required-features = ["candle"]

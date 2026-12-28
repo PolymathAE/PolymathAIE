@@ -1,0 +1,1 @@
+ClassNotFoundException can occur when a class loader cannot find a class requested by name.

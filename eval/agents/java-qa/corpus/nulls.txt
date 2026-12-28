@@ -1,0 +1,1 @@
+A NullPointerException can occur when an application calls an instance method on a null reference.

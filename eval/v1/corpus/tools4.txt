@@ -1,0 +1,1 @@
+Maven uses pom.xml for its project model whereas Gradle supports build.gradle.kts scripts.

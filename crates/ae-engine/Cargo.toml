@@ -11,10 +11,11 @@ workspace = true
 
 [features]
 default = []
-embed = ["dep:ae-embed"]
-llm = ["dep:ae-llm"]
+embed = ["dep:ae-embed", "ae-embed/candle"]
+llm = ["dep:ae-llm","ae-llm/candle"]
 
 [dependencies]
+redb.workspace = true
 thiserror.workspace = true
 ae-types = { workspace = true }
 ae-query = { workspace = true }

@@ -28,3 +28,6 @@ tracing = { workspace = true }
 url = "2"
 async-trait.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+ae-passages.workspace = true

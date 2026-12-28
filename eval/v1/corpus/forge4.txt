@@ -1,0 +1,1 @@
+In Rust, Vec owns growable storage while a slice borrows a contiguous sequence.

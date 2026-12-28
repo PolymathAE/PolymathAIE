@@ -1,0 +1,1 @@
+Java Flight Recorder captures runtime events for performance diagnostics with low overhead.
